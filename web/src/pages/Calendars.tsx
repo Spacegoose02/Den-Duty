@@ -24,8 +24,8 @@ export function CalendarsCard() {
   };
 
   return (
-    <div className="card stack">
-      <h2 style={{ margin: 0 }}>Calendars</h2>
+    <div className="card stack" id="calendars">
+      <h2 style={{ margin: 0 }}>📆 Calendars</h2>
       <h3 style={{ margin: 0 }}>Chores in Google Calendar</h3>
       <p className="small muted" style={{ margin: 0 }}>
         In Google Calendar choose <strong>Other calendars → ＋ → From URL</strong> and paste a link. Google refreshes it every few hours.

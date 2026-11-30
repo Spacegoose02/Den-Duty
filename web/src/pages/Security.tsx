@@ -68,8 +68,8 @@ export function SecurityCard() {
 
   if (!info) return null;
   return (
-    <div className="card stack">
-      <h2>Sign-in and security</h2>
+    <div className="card stack" id="security">
+      <h2>🔐 Sign-in and security</h2>
       {needsProof && (
         <label className="field">{info.hasPassword ? 'Current password (needed for changes below)' : 'Two-factor code (needed for changes below)'}
           <input type="password" value={reauth} onChange={(e) => setReauth(e.target.value)} autoComplete={info.hasPassword ? 'current-password' : 'one-time-code'} />

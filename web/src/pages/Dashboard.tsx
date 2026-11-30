@@ -77,7 +77,7 @@ export function Dashboard() {
           <div className="row">
             <Link className="btn primary" to="/kids">🦝 Add kids</Link>
             <Link className="btn" to="/chores">🧹 Add chores</Link>
-            <Link className="btn" to="/settings/home">📱 Family tablet</Link>
+            <Link className="btn" to="/settings/family#tablets">📱 Family tablet</Link>
           </div>
         </div>
       )}
