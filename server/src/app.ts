@@ -43,6 +43,7 @@ import { habitRoutes } from './routes/habits.ts';
 import { bookbanditRoutes } from './routes/bookbandit.ts';
 import { feelingRoutes } from './routes/feelings.ts';
 import { photoFrameRoutes } from './routes/photoframe.ts';
+import { doodleRoutes } from './routes/doodles.ts';
 import { meetingRoutes } from './routes/meetings.ts';
 import { tradeRoutes } from './routes/trades.ts';
 import { voiceRoutes } from './routes/voice.ts';
@@ -112,6 +113,7 @@ export async function buildApp(db: DatabaseSync, opts: { logger?: boolean; serve
   bookbanditRoutes(app, db);
   feelingRoutes(app, db);
   photoFrameRoutes(app, db);
+  doodleRoutes(app, db);
   meetingRoutes(app, db);
   tradeRoutes(app, db);
   voiceRoutes(app, db);

@@ -1449,6 +1449,17 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX learn_log_kid ON learn_log(member_id, date);
   `,
+  // The family drawing board: pictures drawn on the family wall, kept as files in the data folder (doodles/<home>/).
+  `
+  CREATE TABLE doodles (
+    id TEXT PRIMARY KEY,
+    home_id TEXT NOT NULL REFERENCES homes(id) ON DELETE CASCADE,
+    member_id TEXT REFERENCES members(id) ON DELETE SET NULL,
+    file TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX doodles_home ON doodles(home_id, created_at);
+  `,
 ];
 
 export function openDb(dataDir: string): DatabaseSync {

@@ -408,7 +408,34 @@ function Admin() {
   );
 }
 
-interface WallSettings { landing: 'wall' | 'picker'; dim: { on: boolean; from: string; to: string }; show: { doctors: boolean; penalties: boolean; timeouts: boolean } }
+interface WallSettings {
+  landing: 'wall' | 'picker'; dim: { on: boolean; from: string; to: string }; show: { doctors: boolean; penalties: boolean; timeouts: boolean };
+  draw: boolean; screensaver: { on: boolean; minutes: number };
+}
+interface WallDoodle { id: string; url: string; by: { name: string } | null; createdAt: string }
+
+/** The drawing board's pictures, so a parent can take one down. */
+function WallDoodleList() {
+  const { base, toast } = useApp();
+  const [list, reload] = useLoad<WallDoodle[]>(`${base}/doodles`);
+  if (!list?.length) return <p className="small muted" style={{ margin: 0 }}>No drawings yet. The newest 40 are kept.</p>;
+  const drop = async (id: string) => {
+    try { await api(`${base}/doodles/${id}`, { method: 'DELETE' }); await reload(); toast('Drawing taken down'); } catch (e) { toast((e as Error).message); }
+  };
+  return (
+    <div className="doodle-grid">
+      {list.map((d) => (
+        <figure key={d.id} className="doodle-card">
+          <img src={d.url} alt={d.by ? `By ${d.by.name}` : 'A family drawing'} loading="lazy" />
+          <figcaption className="small">
+            {d.by ? d.by.name : 'The family'} · {new Date(d.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            <button type="button" className="btn ghost small" onClick={() => void drop(d.id)} aria-label="Take this drawing down">🗑️</button>
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
 
 /** What the family tablet opens to, night dimming, and what the shared family wall may show. */
 function FamilyWallCard() {
@@ -440,7 +467,20 @@ function FamilyWallCard() {
       </div>
       <div className="switch-grid">
         <Switch on={s.dim.on} label="🌙 Dim at night" hint={`From ${s.dim.from} to ${s.dim.to}, on the tablet's clock`} onFlip={() => void save({ dim: { ...s.dim, on: !s.dim.on } })} />
+        <Switch on={s.screensaver.on} label="📰 Screensaver: The Den Daily" hint={`After ${s.screensaver.minutes} idle minute${s.screensaver.minutes === 1 ? '' : 's'}: a family front page with moving photos and today's news`}
+          onFlip={() => void save({ screensaver: { ...s.screensaver, on: !s.screensaver.on } })} />
+        <Switch on={s.draw} label="🎨 Drawing board" hint="A Draw button on the wall for pictures and notes, with the newest on show"
+          onFlip={() => void save({ draw: !s.draw })} />
       </div>
+      {s.screensaver.on && (
+        <div className="row small">
+          Start the screensaver after
+          <select value={s.screensaver.minutes} onChange={(e) => void save({ screensaver: { ...s.screensaver, minutes: Number(e.target.value) } })} style={{ maxWidth: 140 }}>
+            {[...new Set([2, 5, 10, 15, 30, 60, s.screensaver.minutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m} minute{m === 1 ? '' : 's'}</option>)}
+          </select>
+          with nobody touching the wall. Pictures come from the photo frame and the drawing board.
+        </div>
+      )}
       {s.dim.on && (
         <div className="row small">
           Dim from <input type="time" value={s.dim.from} onChange={(e) => e.target.value && void save({ dim: { ...s.dim, from: e.target.value } })} style={{ maxWidth: 140 }} />
@@ -454,6 +494,12 @@ function FamilyWallCard() {
         <Switch on={s.show.doctors} label="🌈 Doctors goals and practices" hint="Only for kids you share Doctors with; notes never show" onFlip={() => void save({ show: { ...s.show, doctors: !s.show.doctors } })} />
       </div>
       <p className="small muted" style={{ margin: 0 }}>Appointments show only for kids you share Doctors with, under their own name. Parent Duty never shows.</p>
+      {s.draw && (
+        <details>
+          <summary><strong className="small">🎨 Drawings on the wall</strong></summary>
+          <WallDoodleList />
+        </details>
+      )}
     </div>
   );
 }
@@ -705,7 +751,7 @@ type TabId = 'home' | 'points' | 'family' | 'calendars' | 'apps' | 'account' | '
 const TABS: { id: TabId; label: string; about: string; adminOnly?: boolean }[] = [
   { id: 'home', label: '🏠 Home', about: 'Name, points, language, theme and the week.' },
   { id: 'points', label: '⭐ Points and fun', about: 'How points work, chore trades, screen time and holiday mode.' },
-  { id: 'family', label: '👪 Family and tablets', about: 'Other parents and caregivers, the family tablet, the family wall and photo frame.' },
+  { id: 'family', label: '👪 Family and tablets', about: 'Other parents and caregivers, the family tablet, the family wall, its screensaver and drawing board, and the photo frame.' },
   { id: 'calendars', label: '📅 Calendars', about: 'Chores in Google Calendar, other calendars on the week, and two-way sync.' },
   { id: 'apps', label: '🧩 Apps and AI', about: 'AI ideas and the other family apps Den Duty can talk to. Tap one to set it up.' },
   { id: 'account', label: '🙂 You', about: 'Your name, avatar and theme, notifications on this device, and how you sign in.' },
@@ -747,7 +793,9 @@ const FINDABLE: { label: string; words: string; card: string }[] = [
   { label: 'Two homes', words: 'divorce custody away other home', card: 'two-homes' },
   { label: 'Family tablet', words: 'pair device kiosk unpair ipad', card: 'tablets' },
   { label: 'Family wall', words: 'night dim landing picker show time-outs', card: 'family-wall' },
-  { label: 'Photo frame', words: 'pictures slideshow screensaver', card: 'photo-frame' },
+  { label: 'Wall screensaver (The Den Daily)', words: 'screensaver idle newspaper front page moving photos', card: 'family-wall' },
+  { label: 'Drawing board', words: 'draw doodle paint notes pictures whiteboard', card: 'family-wall' },
+  { label: 'Photo frame', words: 'pictures slideshow immich', card: 'photo-frame' },
   { label: 'Chores in Google Calendar', words: 'ical feed link subscribe', card: 'calendars' },
   { label: 'Two-way calendar sync', words: 'caldav google outlook', card: 'calendar-sync' },
   { label: 'AI ideas', words: 'anthropic claude key judge doctor coach', card: 'ai' },
