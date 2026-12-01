@@ -2,9 +2,9 @@ import { CalendarSyncCard } from '../components/Events.tsx';
 import { HolidaySettingsCard } from '../components/Holiday.tsx';
 import { ScreenTimeCard } from '../components/ScreenTime.tsx';
 import { AccessControls, CaregiverControls } from '../components/Caregivers.tsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { PushSettings } from '../components/Push.tsx';
-import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
 import { AvatarPicker, RaccoonAvatar } from '../components/Raccoon.tsx';
@@ -28,8 +28,8 @@ function Profile() {
   const update = async (body: object) => { await api('/api/me', { method: 'PATCH', body }); await refresh(); };
 
   return (
-    <div className="card stack">
-      <h2>You</h2>
+    <div className="card stack" id="profile">
+      <h2>🙂 You</h2>
       <form className="row" onSubmit={async (e) => { e.preventDefault(); await update({ name }); toast('Saved'); }}>
         <input value={name} onChange={(e) => setName(e.target.value)} style={{ flex: 1 }} />
         <button>Save name</button>
@@ -60,8 +60,8 @@ function FamilyTablets() {
   const [devices, reload] = useLoad<{ id: string; name: string; lastSeenAt: string | null; current: boolean }[]>(`${base}/devices`);
   const [code, setCode] = useState<string | null>(null);
   return (
-    <div className="card stack">
-      <h2 style={{ margin: 0 }}>Family tablets</h2>
+    <div className="card stack" id="tablets">
+      <h2 style={{ margin: 0 }}>📟 Family tablets</h2>
       <p className="small muted" style={{ margin: 0 }}>
         A family tablet shows every kid's raccoon. Kids tap theirs (and type their PIN if they have one) to see and tick off their chores.
         It never signs in as you, so kids can't approve their own chores.
@@ -97,83 +97,57 @@ function FamilyTablets() {
   );
 }
 
-function HomeSettings() {
-  const { who, home, base, homeId, setHome, refresh, refreshHome, toast } = useApp();
-  const [tokens, reloadTokens] = useLoad<{ id: string; name: string; scope: string; last_used_at: string | null }[]>(`${base}/tokens`);
-  const [newToken, setNewToken] = useState<string | null>(null);
-  if (!home) return null;
-  const patch = async (body: object, msg = 'Saved') => {
+/** Saves a change to the home and refreshes everything that shows it. */
+function usePatchHome() {
+  const { base, refresh, refreshHome, toast } = useApp();
+  return async (body: object, msg = 'Saved') => {
     try { await api(base, { method: 'PATCH', body }); toast(msg); } catch (e) { toast((e as Error).message); }
     await Promise.all([refreshHome(), refresh()]);
   };
-  const me = who!.user!;
+}
 
+/** A card title with a one-line hint under it. */
+function CardHead({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="card stack">
+    <>
+      <h2 style={{ margin: 0 }}>{title}</h2>
+      {hint && <p className="small muted" style={{ margin: 0 }}>{hint}</p>}
+    </>
+  );
+}
+
+/** The home's name, what points are called, language and calendar basics. */
+function HomeBasicsCard() {
+  const { who, home, homeId, setHome } = useApp();
+  const patch = usePatchHome();
+  if (!home) return null;
+  return (
+    <div className="card stack" id="basics">
       <div className="row">
-        <h2 style={{ flex: 1, margin: 0 }}>Home</h2>
+        <h2 style={{ flex: 1, margin: 0 }}>🏠 Your home</h2>
         {who!.homes.length > 1 && (
-          <select value={homeId ?? ''} onChange={(e) => setHome(e.target.value)} style={{ width: 'auto' }}>
+          <select value={homeId ?? ''} onChange={(e) => setHome(e.target.value)} style={{ width: 'auto' }} aria-label="Switch home">
             {who!.homes.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
           </select>
         )}
         <Link className="btn" to="/home/new">＋ Add or join a home</Link>
       </div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); void patch({ name: (e.currentTarget.elements.namedItem('hn') as HTMLInputElement).value }, 'Renamed'); }}>
-        <input name="hn" defaultValue={home.name} key={home.name} style={{ flex: 1 }} />
+        <input name="hn" defaultValue={home.name} key={home.name} style={{ flex: 1 }} aria-label="Home name" />
         <button>Rename</button>
       </form>
 
-      <h3>Points</h3>
+      <h3 id="points-name">Points</h3>
       <p className="small muted" style={{ margin: 0 }}>Call them whatever your family likes: Shinies, Acorns, Stars, Bucks…</p>
       <form className="row" onSubmit={(e) => { e.preventDefault(); void patch({ pointsName: (e.currentTarget.elements.namedItem('pn') as HTMLInputElement).value }); }}>
-        <input name="pn" defaultValue={home.pointsName} key={home.pointsName} style={{ flex: 1, maxWidth: 260 }} />
+        <input name="pn" defaultValue={home.pointsName} key={home.pointsName} style={{ flex: 1, maxWidth: 260 }} aria-label="What points are called" />
         <button>Save name</button>
       </form>
       <div className="chips">
         {POINT_ICONS.map((i) => <button key={i} className={`chip icon-chip${home.pointsIcon === i ? ' on' : ''}`} onClick={() => void patch({ pointsIcon: i })}>{i}</button>)}
       </div>
 
-      <h3>Taking points away</h3>
-      <label className="row" style={{ fontWeight: 600 }}>
-        <input type="checkbox" checked={!!home.allowNegative} onChange={(e) => void patch({ allowNegative: e.target.checked })} style={{ width: 24, minHeight: 24 }} />
-        Let balances go below zero
-      </label>
-      <p className="small muted" style={{ margin: 0 }}>Off by default: a penalty takes what's there and stops at zero.</p>
-
-      <h3>🏠🏠 Two homes</h3>
-      <label className="row" style={{ fontWeight: 600 }}>
-        <input type="checkbox" checked={!!home.twoHomes} onChange={(e) => void patch({ twoHomes: e.target.checked }, e.target.checked ? 'Two homes on' : 'Two homes off')} style={{ width: 24, minHeight: 24 }} />
-        Some kids live in two homes
-      </label>
-      <p className="small muted" style={{ margin: 0 }}>
-        On: each kid on the Kids page gets a schedule for days at the other home, when no chores are due here. Off: it's hidden and every day counts as here. Schedules you set are kept for next time.
-      </p>
-
-      <h3>🎁 Surprise bonus</h3>
-      <div className="chips">
-        {([['off', 'Off'], ['sometimes', 'Sometimes'], ['often', 'Often'], ['daily', 'Every day']] as const).map(([v, label]) => (
-          <button key={v} className={`chip${(home.surprise ?? 'off') === v ? ' on' : ''}`} onClick={() => void patch({ surprise: v })}>{label}</button>
-        ))}
-      </div>
-      <p className="small muted" style={{ margin: 0 }}>
-        On surprise days a kid finds a gift box on their board. Opening it picks one of today's bonus chores for them, worth double. Needs at least one bonus chore.
-      </p>
-
-      <h3>🛎️ Helpdesk</h3>
-      <p style={{ fontWeight: 600, margin: 0 }}>Requests each kid can have waiting at once</p>
-      <div className="chips">
-        {[...new Set([3, 5, 10, 20, home.helpdeskMaxOpen ?? 10, 0])].sort((a, b) => (a || Infinity) - (b || Infinity)).map((n) => (
-          <button key={n} className={`chip${(home.helpdeskMaxOpen ?? 10) === n ? ' on' : ''}`} onClick={() => void patch({ helpdeskMaxOpen: n })}>{n === 0 ? 'No limit' : n}</button>
-        ))}
-      </div>
-      <p className="small muted" style={{ margin: 0 }}>Keeps the asks to a manageable number. Once a kid hits it, they can ask again when you answer one.</p>
-
-      <h3>Home theme</h3>
-      <p className="small muted" style={{ margin: 0 }}>Used on the family tablet and by anyone who hasn't picked their own. Each kid can have their own in Kids → Edit.</p>
-      <ThemePicker value={home.theme} onPick={(t) => t && void patch({ theme: t }, 'Theme changed')} />
-
-      <h3>Language</h3>
+      <h3 id="language">Language</h3>
       <div className="row">
         <span>Kid screens and the family wall</span>
         <div className="chips">
@@ -184,7 +158,7 @@ function HomeSettings() {
       </div>
       <p className="small muted" style={{ margin: 0 }}>Boards, the kid picker, the wall and read-aloud use it. Each kid can have their own in Kids → Edit. The parent app stays in English.</p>
 
-      <h3>Calendar</h3>
+      <h3 id="week">Week and time zone</h3>
       <div className="row">
         <span>Weeks start on</span>
         <div className="chips">
@@ -199,8 +173,84 @@ function HomeSettings() {
           <button onClick={() => void patch({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })}>Use {Intl.DateTimeFormat().resolvedOptions().timeZone}</button>
         )}
       </div>
+    </div>
+  );
+}
 
-      <h3>Parents</h3>
+function HomeThemeCard() {
+  const { home } = useApp();
+  const patch = usePatchHome();
+  if (!home) return null;
+  return (
+    <div className="card stack" id="theme">
+      <CardHead title="🎨 Home theme" hint="Used on the family tablet and by anyone who hasn't picked their own. Each kid can have their own in Kids → Edit." />
+      <ThemePicker value={home.theme} onPick={(t) => t && void patch({ theme: t }, 'Theme changed')} />
+    </div>
+  );
+}
+
+function DangerZoneCard() {
+  const { home, base, refresh } = useApp();
+  if (!home) return null;
+  return (
+    <div className="card stack" id="danger">
+      <CardHead title="⚠️ Danger zone" hint="Deleting the home removes every kid, chore and point, forever." />
+      <button className="danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
+        if (prompt(`This deletes the home with every kid, chore and point, forever. Type the home name to confirm: ${home.name}`) !== home.name) return;
+        await api(base, { method: 'DELETE' });
+        await refresh();
+      }}>Delete home</button>
+    </div>
+  );
+}
+
+/** How points behave day to day: penalties, surprise bonuses and how many asks kids can have open. */
+function PointsRulesCard() {
+  const { home } = useApp();
+  const patch = usePatchHome();
+  if (!home) return null;
+  return (
+    <div className="card stack" id="rules">
+      <h2 style={{ margin: 0 }}>{home.pointsIcon ?? '⭐'} Point rules</h2>
+
+      <h3 id="negative">Taking points away</h3>
+      <label className="row" style={{ fontWeight: 600 }}>
+        <input type="checkbox" checked={!!home.allowNegative} onChange={(e) => void patch({ allowNegative: e.target.checked })} style={{ width: 24, minHeight: 24 }} />
+        Let balances go below zero
+      </label>
+      <p className="small muted" style={{ margin: 0 }}>Off by default: a penalty takes what's there and stops at zero.</p>
+
+      <h3 id="surprise">🎁 Surprise bonus</h3>
+      <div className="chips">
+        {([['off', 'Off'], ['sometimes', 'Sometimes'], ['often', 'Often'], ['daily', 'Every day']] as const).map(([v, label]) => (
+          <button key={v} className={`chip${(home.surprise ?? 'off') === v ? ' on' : ''}`} onClick={() => void patch({ surprise: v })}>{label}</button>
+        ))}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>
+        On surprise days a kid finds a gift box on their board. Opening it picks one of today's bonus chores for them, worth double. Needs at least one bonus chore.
+      </p>
+
+      <h3 id="helpdesk">🛎️ Helpdesk</h3>
+      <p style={{ fontWeight: 600, margin: 0 }}>Requests each kid can have waiting at once</p>
+      <div className="chips">
+        {[...new Set([3, 5, 10, 20, home.helpdeskMaxOpen ?? 10, 0])].sort((a, b) => (a || Infinity) - (b || Infinity)).map((n) => (
+          <button key={n} className={`chip${(home.helpdeskMaxOpen ?? 10) === n ? ' on' : ''}`} onClick={() => void patch({ helpdeskMaxOpen: n })}>{n === 0 ? 'No limit' : n}</button>
+        ))}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>Keeps the asks to a manageable number. Once a kid hits it, they can ask again when you answer one.</p>
+    </div>
+  );
+}
+
+/** Who else runs the home: other parents, caregivers, and kids who live in two homes. */
+function ParentsCard() {
+  const { who, home, base, refresh, refreshHome, toast } = useApp();
+  const patch = usePatchHome();
+  if (!home) return null;
+  const me = who!.user!;
+  return (
+    <div className="card stack" id="parents">
+      <h2 style={{ margin: 0 }}>👪 Parents and caregivers</h2>
       <div className="row">
         <span>Join code for another parent:</span>
         <strong className="pair-code" style={{ fontSize: '1.4rem' }}>{home.joinCode}</strong>
@@ -223,7 +273,28 @@ function HomeSettings() {
         ))}
       </div>
 
-      <h3>Home Assistant, automations and the API</h3>
+      <h3 id="two-homes">🏠🏠 Two homes</h3>
+      <label className="row" style={{ fontWeight: 600 }}>
+        <input type="checkbox" checked={!!home.twoHomes} onChange={(e) => void patch({ twoHomes: e.target.checked }, e.target.checked ? 'Two homes on' : 'Two homes off')} style={{ width: 24, minHeight: 24 }} />
+        Some kids live in two homes
+      </label>
+      <p className="small muted" style={{ margin: 0 }}>
+        On: each kid on the Kids page gets a schedule for days at the other home, when no chores are due here. Off: it's hidden and every day counts as here. Schedules you set are kept for next time.
+      </p>
+    </div>
+  );
+}
+
+/** Home Assistant sensors, API tokens and the event webhook. */
+function ApiTokensCard() {
+  const { home, base } = useApp();
+  const patch = usePatchHome();
+  const [tokens, reloadTokens] = useLoad<{ id: string; name: string; scope: string; last_used_at: string | null }[]>(`${base}/tokens`);
+  const [newToken, setNewToken] = useState<string | null>(null);
+  if (!home) return null;
+  return (
+    <AppSection id="api" title="🔌 Home Assistant and the API" pitch="Sensors, tokens and a webhook for your own automations."
+      status={tokens?.length ? `${tokens.length} token${tokens.length === 1 ? '' : 's'}` : null}>
       <p className="small muted" style={{ margin: 0 }}>
         Home Assistant reads <code>{base}/ha/summary</code> for per-kid sensors ({home.pointsName}, chores left, waiting for review, streak, level).
         A <strong>read</strong> token can only look. A <strong>control</strong> token can also mark chores done, approve them, and give or take points.
@@ -248,25 +319,43 @@ function HomeSettings() {
         <button>Create token</button>
       </form>
       {newToken && <div className="card" style={{ background: 'var(--surface-2)' }}><strong>Copy this now, it won't be shown again:</strong><br /><code style={{ wordBreak: 'break-all' }}>{newToken}</code></div>}
-      <form className="row" onSubmit={(e) => { e.preventDefault(); void patch({ haWebhookUrl: (e.currentTarget.elements.namedItem('wh') as HTMLInputElement).value }, 'Webhook saved'); }}>
-        <input name="wh" defaultValue={home.haWebhookUrl ?? ''} key={home.haWebhookUrl ?? ''} placeholder="Webhook for events, e.g. http://homeassistant.local:8123/api/webhook/den-duty" style={{ flex: 1, minWidth: 260 }} />
-        <button>Save webhook</button>
-      </form>
-      <p className="small muted" style={{ margin: 0 }}>Optional. Den Duty POSTs an event there when a chore is marked done or approved, points change, or a goal is reached or redeemed.</p>
       {tokens?.map((t) => (
         <div key={t.id} className="row">
           <span style={{ flex: 1 }}>{t.name} <span className="pill">{t.scope === 'control' ? 'read + control' : 'read only'}</span> <span className="small muted">{t.last_used_at ? `last used ${t.last_used_at}` : 'never used'}</span></span>
           <button className="ghost danger" onClick={async () => { await api(`${base}/tokens/${t.id}`, { method: 'DELETE' }); await reloadTokens(); }}>Revoke</button>
         </div>
       ))}
+      <h3 style={{ margin: 0 }}>Webhook</h3>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); void patch({ haWebhookUrl: (e.currentTarget.elements.namedItem('wh') as HTMLInputElement).value }, 'Webhook saved'); }}>
+        <input name="wh" defaultValue={home.haWebhookUrl ?? ''} key={home.haWebhookUrl ?? ''} placeholder="e.g. http://homeassistant.local:8123/api/webhook/den-duty" style={{ flex: 1, minWidth: 260 }} aria-label="Webhook address" />
+        <button>Save webhook</button>
+      </form>
+      <p className="small muted" style={{ margin: 0 }}>Optional. Den Duty POSTs an event there when a chore is marked done or approved, points change, or a goal is reached or redeemed.</p>
+    </AppSection>
+  );
+}
 
-      <h3>Danger zone</h3>
-      <button className="danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
-        if (prompt(`This deletes the home with every kid, chore and point, forever. Type the home name to confirm: ${home.name}`) !== home.name) return;
-        await api(base, { method: 'DELETE' });
-        await refresh();
-      }}>Delete home</button>
-    </div>
+/**
+ * One linked app on the Apps tab, folded to a single line until you open it, so the tab reads as a list.
+ * It starts open when it's the card a link points at.
+ */
+function AppSection({ id, title, pitch, status, warn, children }: {
+  id: string; title: string; pitch: string; status: string | null; warn?: boolean; children: ReactNode;
+}) {
+  const { hash } = useLocation();
+  const [open, setOpen] = useState(hash === `#${id}`);
+  useEffect(() => { if (hash === `#${id}`) setOpen(true); }, [hash, id]);
+  return (
+    <details className="card app-section" id={id} open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>
+        <span className="app-section-title">
+          <strong>{title}</strong>
+          <span className="small muted">{pitch}</span>
+        </span>
+        <span className={`pill${status ? (warn ? ' warn' : ' ok') : ''}`}>{status ?? 'Not set up'}</span>
+      </summary>
+      <div className="stack" style={{ marginTop: 12 }}>{children}</div>
+    </details>
   );
 }
 
@@ -283,7 +372,7 @@ function Admin() {
   const ssoName = sso?.provider?.name ?? null;
   const me = who!.user!;
   return (
-    <div className="card stack">
+    <div className="card stack" id="people">
       <h2>Server admin</h2>
       <AdminSignIn />
       <h3>People</h3>
@@ -336,7 +425,7 @@ function FamilyWallCard() {
     </button>
   );
   return (
-    <div className="card stack">
+    <div className="card stack" id="family-wall">
       <h2 style={{ margin: 0 }}>🖼️ Family wall</h2>
       <p className="small muted" style={{ margin: 0 }}>
         The family tablet's home page: every kid at once with a clock, today's chores, points, goals and streaks, the den message,
@@ -386,8 +475,8 @@ function LootDenCard() {
     } catch (e) { toast((e as Error).message); }
   };
   return (
-    <div className="card stack" id="lootden">
-      <h2 style={{ margin: 0 }}>🎮 LootDen</h2>
+    <AppSection id="lootden" title="🎮 LootDen" pitch="The family's game library on the family wall."
+      status={s.url ? (s.wall ? 'Linked' : 'Not answering') : null} warn={!!s.url && !s.wall}>
       <p className="small muted" style={{ margin: 0 }}>
         Link LootDen, the family's game library, to show who's playing what, the next game night and the family's screenshots on the family wall.
         In LootDen, sign in as a <strong>kid profile</strong>, open Profile, Devices and tokens and make a token, so only kid-safe games and pictures show here.
@@ -400,7 +489,7 @@ function LootDenCard() {
         {s.url && <button className="ghost" onClick={() => void save({ url: '' })}>Unlink</button>}
       </div>
       {s.url && <p className="small" style={{ margin: 0 }}>{s.wall ? '✅ LootDen answers. It shows on the family wall.' : "⚠️ LootDen isn't answering right now."}</p>}
-    </div>
+    </AppSection>
   );
 }
 
@@ -413,11 +502,11 @@ function BookBanditCard() {
     try { await api(`${base}/bookbandit`, { method: 'PUT', body }); await reload(); toast('Saved'); } catch (e) { toast((e as Error).message); }
   };
   return (
-    <div className="card stack" id="bookbandit">
-      <h2 style={{ margin: 0 }}>📚 BookBandit</h2>
+    <AppSection id="bookbandit" title="📚 BookBandit" pitch="Reading counts toward a kid's Reading practice."
+      status={s.points > 0 ? `${s.points} ${home?.pointsIcon ?? '✨'} per book` : null}>
       <p className="small muted" style={{ margin: 0 }}>
         BookBandit, the family's book library, can count each kid's reading toward their Reading practice. Give each kid a practice (on their board),
-        make a <strong>control</strong> token under Home Assistant and API tokens, and pick each kid's practice in BookBandit (Settings, Den Duty).
+        make a <strong>control</strong> token under Home Assistant and the API below, and pick each kid's practice in BookBandit (Settings, Den Duty).
       </p>
       <form className="row" onSubmit={(e) => { e.preventDefault(); void save({ points: Number((e.currentTarget.elements.namedItem('bb') as HTMLInputElement).value) || 0 }); }}>
         <label htmlFor="bb-points" style={{ fontWeight: 600 }}>Finished a book bonus</label>
@@ -430,7 +519,7 @@ function BookBanditCard() {
         A grown-up checks finished books first
       </label>
       <p className="small muted" style={{ margin: 0 }}>Each book pays once. Books waiting for an OK show with practice to check on Home.</p>
-    </div>
+    </AppSection>
   );
 }
 
@@ -451,8 +540,8 @@ function NinjaCard() {
     } catch (e) { toast((e as Error).message); }
   };
   return (
-    <div className="card stack" id="ninja">
-      <h2 style={{ margin: 0 }}>🦝 Nighttime Ninja</h2>
+    <AppSection id="ninja" title="🦝 Nighttime Ninja" pitch="Kids' grocery picks become requests in the kitchen app."
+      status={s.linked ? 'Linked' : null}>
       <p className="small muted" style={{ margin: 0 }}>
         Link Nighttime Ninja, the family's kitchen app, so the groceries kids pick on a list become <strong>requests</strong>.
         You say yes or no on its Shopping page, Requests tab, and yes puts it on the shopping list you choose. Kids see the answer here.
@@ -465,7 +554,7 @@ function NinjaCard() {
         {s.url && <button className="ghost" onClick={() => void save({ url: '' })}>Unlink</button>}
       </div>
       {s.linked && <p className="small" style={{ margin: 0 }}>✅ Linked. Pick which lists send requests under <a href="/lists">Lists</a> (⚙️ on a list).</p>}
-    </div>
+    </AppSection>
   );
 }
 
@@ -490,8 +579,8 @@ function WishesCard() {
     try { await api(`${base}/kids/${memberId}/wishes`, { method: 'PUT', body: { profileId } }); await reload(); } catch (e) { toast((e as Error).message); }
   };
   return (
-    <div className="card stack" id="wishes">
-      <h2 style={{ margin: 0 }}>🎁 Wishes</h2>
+    <AppSection id="wishes" title="🎁 Wishes" pitch="Helpdesk wishes go onto each kid's wishlist."
+      status={s.linked ? (s.reachable === false ? 'Not answering' : 'Linked') : null} warn={s.linked && s.reachable === false}>
       <p className="small muted" style={{ margin: 0 }}>
         Link Wishes, the family's wishlist app, so a kid's Helpdesk <strong>Add to my wishlist</strong> goes straight onto their Wishes list.
         It waits there for a grown-up's OK, like kid mode. In Wishes, open Settings, Sign-in &amp; 2FA, Connected apps and make a key for Den Duty.
@@ -517,7 +606,7 @@ function WishesCard() {
           ))}
         </div>
       )}
-    </div>
+    </AppSection>
   );
 }
 
@@ -548,8 +637,8 @@ function SportsCard() {
     } catch (e) { toast((e as Error).message); }
   };
   return (
-    <div className="card stack" id="sports">
-      <h2 style={{ margin: 0 }}>🏟️ Sports tracker</h2>
+    <AppSection id="sports" title="🏟️ Sports tracker" pitch="Each kid's favorite teams and live scores."
+      status={s.url ? `${s.kids.filter((k) => k.hasKey).length} of ${s.kids.length} kids` : null}>
       <p className="small muted" style={{ margin: 0 }}>
         Show each kid's favorite teams on their board and the family wall: live scores, a countdown to the next game and the last result.
         Give each kid an account on your sports tracker and follow their teams there, then copy the private key from
@@ -570,7 +659,7 @@ function SportsCard() {
         </div>
       ))}
       {!s.kids.length && <p className="small muted" style={{ margin: 0 }}>Add your kids first (Kids → Add a kid).</p>}
-    </div>
+    </AppSection>
   );
 }
 
@@ -595,8 +684,8 @@ function WeatherCard() {
     } catch (e) { toast((e as Error).message); }
   };
   return (
-    <div className="card stack" id="weather">
-      <h2 style={{ margin: 0 }}>🌦️ Weather Scout</h2>
+    <AppSection id="weather" title="🌦️ Weather Scout" pitch="Today's weather and what to wear on boards and the wall."
+      status={s.url && s.hasKey ? 'Linked' : s.url ? 'Needs a key' : null} warn={!!s.url && !s.hasKey}>
       <p className="small muted" style={{ margin: 0 }}>
         Show today's weather on every kid's board and the family wall: what to wear, a recess traffic light and weather alerts in kid words.
         In Weather Scout, open <strong>Family &amp; settings → Connected apps</strong>, make a key, and paste it here with Weather Scout's address.
@@ -607,25 +696,104 @@ function WeatherCard() {
         <button className="primary" onClick={() => void save({ url: (url ?? s.url).trim(), ...(key.trim() ? { key: key.trim() } : {}) })}>Save</button>
         {s.url && <button className="ghost" onClick={() => void save({ url: '' })}>Unlink</button>}
       </div>
-    </div>
+    </AppSection>
   );
 }
 
-type TabId = 'home' | 'calendars' | 'apps' | 'account' | 'server';
-const TABS: { id: TabId; label: string; adminOnly?: boolean }[] = [
-  { id: 'home', label: '🏠 Home' },
-  { id: 'calendars', label: '📅 Calendars' },
-  { id: 'apps', label: '🧩 Apps and AI' },
-  { id: 'account', label: '🙂 You' },
-  { id: 'server', label: '🛠️ Server', adminOnly: true },
+
+type TabId = 'home' | 'points' | 'family' | 'calendars' | 'apps' | 'account' | 'server';
+const TABS: { id: TabId; label: string; about: string; adminOnly?: boolean }[] = [
+  { id: 'home', label: '🏠 Home', about: 'Name, points, language, theme and the week.' },
+  { id: 'points', label: '⭐ Points and fun', about: 'How points work, chore trades, screen time and holiday mode.' },
+  { id: 'family', label: '👪 Family and tablets', about: 'Other parents and caregivers, the family tablet, the family wall and photo frame.' },
+  { id: 'calendars', label: '📅 Calendars', about: 'Chores in Google Calendar, other calendars on the week, and two-way sync.' },
+  { id: 'apps', label: '🧩 Apps and AI', about: 'AI ideas and the other family apps Den Duty can talk to. Tap one to set it up.' },
+  { id: 'account', label: '🙂 You', about: 'Your name, avatar and theme, notifications on this device, and how you sign in.' },
+  { id: 'server', label: '🛠️ Server', about: 'Everyone on this server, how they sign in, and backups.', adminOnly: true },
 ];
-/** Old links pointed at a card on the one long page (/settings#ninja). Each card now lives on a tab. */
+
+/**
+ * Where each card lives, by its id. Old links pointed at a card on the one long page (/settings#ninja) or on the tab it used to be on,
+ * so a link to a card on the wrong tab moves to the right one.
+ */
 const CARD_TAB: Record<string, TabId> = {
-  'photo-frame': 'home', holiday: 'home', 'read-aloud': 'home', 'screen-time': 'home', trades: 'home',
-  'calendar-sync': 'calendars',
-  lootden: 'apps', bookbandit: 'apps', ninja: 'apps', wishes: 'apps', sports: 'apps', weather: 'apps', ai: 'apps',
-  'sign-in-provider': 'server', backups: 'server',
+  basics: 'home', 'points-name': 'home', language: 'home', week: 'home', theme: 'home', 'read-aloud': 'home', danger: 'home',
+  rules: 'points', negative: 'points', surprise: 'points', helpdesk: 'points', trades: 'points', 'screen-time': 'points', holiday: 'points',
+  parents: 'family', 'two-homes': 'family', tablets: 'family', 'family-wall': 'family', 'photo-frame': 'family',
+  calendars: 'calendars', 'calendar-sync': 'calendars',
+  ai: 'apps', lootden: 'apps', bookbandit: 'apps', ninja: 'apps', wishes: 'apps', sports: 'apps', weather: 'apps', api: 'apps',
+  profile: 'account', notifications: 'account', security: 'account',
+  people: 'server', 'sign-in-provider': 'server', backups: 'server',
 };
+
+/** What "Find a setting" knows about: a name, extra words people might type, and the card it opens. */
+const FINDABLE: { label: string; words: string; card: string }[] = [
+  { label: 'Home name', words: 'rename', card: 'basics' },
+  { label: 'Add or join another home', words: 'new home switch', card: 'basics' },
+  { label: 'What points are called and their icon', words: 'shinies acorns stars bucks emoji', card: 'points-name' },
+  { label: 'Language on kid screens', words: 'english spanish translate', card: 'language' },
+  { label: 'Week start and time zone', words: 'sunday monday timezone clock', card: 'week' },
+  { label: 'Home theme', words: 'colors look dark', card: 'theme' },
+  { label: 'Read-aloud voice', words: 'speech speak kokoro tts', card: 'read-aloud' },
+  { label: 'Delete this home', words: 'remove danger', card: 'danger' },
+  { label: 'Let balances go below zero', words: 'negative penalty take away', card: 'negative' },
+  { label: 'Surprise bonus', words: 'gift box double', card: 'surprise' },
+  { label: 'Helpdesk request limit', words: 'asks requests', card: 'helpdesk' },
+  { label: 'Chore trades', words: 'swap trading', card: 'trades' },
+  { label: 'Screen-time bank', words: 'minutes tv games', card: 'screen-time' },
+  { label: 'Holiday mode', words: 'christmas santa elf nice list sleigh snow', card: 'holiday' },
+  { label: 'Invite another parent', words: 'join code partner remove leave', card: 'parents' },
+  { label: 'Caregivers', words: 'grandparents sitter babysitter nanny', card: 'parents' },
+  { label: 'Two homes', words: 'divorce custody away other home', card: 'two-homes' },
+  { label: 'Family tablet', words: 'pair device kiosk unpair ipad', card: 'tablets' },
+  { label: 'Family wall', words: 'night dim landing picker show time-outs', card: 'family-wall' },
+  { label: 'Photo frame', words: 'pictures slideshow screensaver', card: 'photo-frame' },
+  { label: 'Chores in Google Calendar', words: 'ical feed link subscribe', card: 'calendars' },
+  { label: 'Two-way calendar sync', words: 'caldav google outlook', card: 'calendar-sync' },
+  { label: 'AI ideas', words: 'anthropic claude key judge doctor coach', card: 'ai' },
+  { label: 'LootDen', words: 'games library', card: 'lootden' },
+  { label: 'BookBandit', words: 'books reading', card: 'bookbandit' },
+  { label: 'Nighttime Ninja', words: 'groceries shopping kitchen', card: 'ninja' },
+  { label: 'Wishes', words: 'wishlist', card: 'wishes' },
+  { label: 'Sports tracker', words: 'teams scores', card: 'sports' },
+  { label: 'Weather Scout', words: 'forecast', card: 'weather' },
+  { label: 'Home Assistant, API tokens and webhook', words: 'automation ha token key webhook api', card: 'api' },
+  { label: 'Your name, avatar and theme', words: 'profile raccoon', card: 'profile' },
+  { label: 'Pair your phone', words: 'device code sign out logout', card: 'profile' },
+  { label: 'Notifications', words: 'push buzz alerts', card: 'notifications' },
+  { label: 'Password, two-factor and passkeys', words: 'security 2fa totp sign-in login', card: 'security' },
+  { label: 'People on this server', words: 'admin users accounts', card: 'people' },
+  { label: 'Single sign-on provider', words: 'sso oidc authentik tinyauth', card: 'sign-in-provider' },
+  { label: 'Backups', words: 'export restore', card: 'backups' },
+];
+
+function FindSetting({ tabs }: { tabs: { id: TabId; label: string }[] }) {
+  const nav = useNavigate();
+  const [q, setQ] = useState('');
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = terms.length
+    ? FINDABLE.filter((f) => tabs.some((t) => t.id === CARD_TAB[f.card]))
+      .filter((f) => terms.every((w) => `${f.label} ${f.words}`.toLowerCase().includes(w))).slice(0, 8)
+    : [];
+  const go = (card: string) => { setQ(''); nav(`/settings/${CARD_TAB[card]}#${card}`); };
+  return (
+    <div className="settings-find">
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔎 Find a setting" aria-label="Find a setting"
+        onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) go(hits[0].card); if (e.key === 'Escape') setQ(''); }} />
+      {terms.length > 0 && (
+        <div className="settings-find-results card" role="listbox">
+          {hits.map((h) => (
+            <button key={h.label} type="button" role="option" aria-selected={false} className="ghost" onClick={() => go(h.card)}>
+              <span>{h.label}</span>
+              <span className="small muted">{tabs.find((t) => t.id === CARD_TAB[h.card])?.label}</span>
+            </button>
+          ))}
+          {!hits.length && <p className="small muted" style={{ margin: 0, padding: '6px 10px' }}>Nothing matches “{q}”.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Settings() {
   const { who, home, base, toast, refresh } = useApp();
@@ -658,58 +826,76 @@ export function Settings() {
     </div>
   );
   const tabs = TABS.filter((t) => !t.adminOnly || isAdmin);
-  const tab = tabs.find((t) => t.id === tabParam)?.id;
-  if (!tab) {
-    // /settings, an old /settings#card link, or a tab this person can't see: pick the right tab and keep the rest.
-    const fromHash = CARD_TAB[loc.hash.slice(1)];
-    const to = fromHash && tabs.some((t) => t.id === fromHash) ? fromHash : 'home';
+  const tab = tabs.find((t) => t.id === tabParam);
+  const hashTab = CARD_TAB[loc.hash.slice(1)];
+  if (!tab || (hashTab && hashTab !== tab.id && tabs.some((t) => t.id === hashTab))) {
+    // /settings, an old /settings#card link, a card that moved tabs, or a tab this person can't see: pick the right tab and keep the rest.
+    const to = hashTab && tabs.some((t) => t.id === hashTab) ? hashTab : 'home';
     return <Navigate to={`/settings/${to}${loc.search}${loc.hash}`} replace />;
   }
   return (
     <div className="stack" style={{ maxWidth: 960 }}>
-      <div className="topbar"><h1>Settings</h1></div>
+      <div className="topbar">
+        <h1>Settings</h1>
+        <FindSetting tabs={tabs} />
+      </div>
       <nav className="chips settings-tabs" role="tablist" aria-label="Settings sections">
         {tabs.map((t) => (
-          <NavLink key={t.id} to={`/settings/${t.id}`} role="tab" aria-selected={t.id === tab} className={`chip${t.id === tab ? ' on' : ''}`}>{t.label}</NavLink>
+          <NavLink key={t.id} to={`/settings/${t.id}`} role="tab" aria-selected={t.id === tab.id} className={`chip${t.id === tab.id ? ' on' : ''}`}>{t.label}</NavLink>
         ))}
       </nav>
-      {tab === 'home' && (
+      <p className="muted" style={{ margin: 0 }}>{tab.about}</p>
+      {tab.id === 'home' && (
         <>
-          <HomeSettings />
-          <FamilyTablets />
-          <FamilyWallCard />
-          <HolidaySettingsCard />
-          <PhotoFrameCard />
-          <TradeModeCard />
-          <ScreenTimeCard />
+          <HomeBasicsCard />
+          <HomeThemeCard />
           <ReadAloudVoiceCard />
+          <DangerZoneCard />
         </>
       )}
-      {tab === 'calendars' && (
+      {tab.id === 'points' && (
+        <>
+          <PointsRulesCard />
+          <TradeModeCard />
+          <ScreenTimeCard />
+          <HolidaySettingsCard />
+        </>
+      )}
+      {tab.id === 'family' && (
+        <>
+          <ParentsCard />
+          <FamilyTablets />
+          <FamilyWallCard />
+          <PhotoFrameCard />
+        </>
+      )}
+      {tab.id === 'calendars' && (
         <>
           <CalendarsCard />
           <CalendarSyncCard />
         </>
       )}
-      {tab === 'apps' && (
+      {tab.id === 'apps' && (
         <>
           <AiCard />
+          <h2 style={{ margin: '8px 0 0' }}>Family apps</h2>
           <LootDenCard />
           <BookBanditCard />
           <NinjaCard />
           <WishesCard />
           <SportsCard />
           <WeatherCard />
+          <ApiTokensCard />
         </>
       )}
-      {tab === 'account' && (
+      {tab.id === 'account' && (
         <>
           <Profile />
           <PushSettings />
           <SecurityCard />
         </>
       )}
-      {tab === 'server' && isAdmin && (
+      {tab.id === 'server' && isAdmin && (
         <>
           <Admin />
           <SsoProviderCard />

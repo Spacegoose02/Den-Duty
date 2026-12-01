@@ -54,7 +54,7 @@ export function PushSettings() {
   }
 
   return (
-    <section className="card stack">
+    <section className="card stack" id="notifications">
       <h2 style={{ margin: 0 }}>🔔 Notifications</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Parents get a buzz when a chore is waiting, a kid asks for help or buys a reward, a reminder comes due, and when the weekly recap is ready.
