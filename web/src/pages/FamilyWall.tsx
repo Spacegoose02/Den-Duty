@@ -1,5 +1,5 @@
 import { WallLists, type FamilyList } from '../components/Lists.tsx';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LangProvider, useT } from '../i18n.tsx';
 import { Link } from 'react-router-dom';
 import { useLoad } from '../state.tsx';
@@ -12,7 +12,9 @@ import type { KidPage } from '../../../shared/pages.ts';
 import type { TeamGoal } from '../api.ts';
 import { TeamBar } from '../components/TeamGoals.tsx';
 import { WallSports, type KidSports } from '../components/Sports.tsx';
-import { WallWeather, type HomeWeather } from '../components/Weather.tsx';
+import { WallWeather, weatherIcon, type HomeWeather } from '../components/Weather.tsx';
+import { DrawingBoard, WallDoodles, type Doodle } from '../components/DrawingBoard.tsx';
+import { Screensaver, type SaverData } from '../components/Screensaver.tsx';
 import { WallHoliday, WallNice, type HolidayView } from '../components/Holiday.tsx';
 
 interface WallKid {
@@ -32,9 +34,9 @@ interface WallKid {
 }
 interface WallDay { date: string; events?: { id: string; title: string; time: string | null; location: string | null; kidIds: string[] }[]; kids: { kidId: string; chores: number; done: number; practices: number; appointments: { id: string; kind: string; title: string; time: string }[] }[] }
 interface Wall {
-  home: { name: string; pointsName: string; pointsIcon: string; theme: string; timezone: string; language?: string };
+  home: { id: string; name: string; pointsName: string; pointsIcon: string; theme: string; timezone: string; language?: string };
   today: string; tomorrow: string;
-  settings: { landing: 'wall' | 'picker'; dim: { on: boolean; from: string; to: string } };
+  settings: { landing: 'wall' | 'picker'; dim: { on: boolean; from: string; to: string }; draw?: boolean; screensaver?: { on: boolean; minutes: number } };
   kids: WallKid[]; family: WallDay[]; lunch: { title: string; time: string | null }[];
   polls: { id: string; title: string; options: { id: string; title: string; icon: string }[]; voted: number }[];
   teamGoals: TeamGoal[];
@@ -47,6 +49,8 @@ interface Wall {
   /** The photo frame: an Immich album and this week's photo-proof highlights, when it's on. */
   lists?: FamilyList[];
   photoFrame?: { seconds: number; photos: { url: string; caption: string | null; kind: 'immich' | 'proof' }[] } | null;
+  /** The family drawing board's newest pictures, when it's on. */
+  doodles?: Doodle[];
 }
 interface LootDenWall {
   nowPlaying: { name: string; title: string; device: string; playedFor: string }[];
@@ -152,6 +156,41 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
   const fmt = useMemo(() => fmts(wall.home.language), [wall.home.language]);
 
   const dim = wall.settings.dim.on && inWindow(now, wall.settings.dim.from, wall.settings.dim.to);
+  const [drawing, setDrawing] = useState(false);
+  const [asleep, setAsleep] = useState(false);
+  const lastTouch = useRef(Date.now());
+
+  // Any touch, click or key keeps the wall awake.
+  useEffect(() => {
+    const poke = () => { lastTouch.current = Date.now(); };
+    const evs = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const;
+    for (const e of evs) window.addEventListener(e, poke, { passive: true });
+    return () => { for (const e of evs) window.removeEventListener(e, poke); };
+  }, []);
+  // The screensaver comes on after the idle minutes, but never mid-drawing or mid-sign-in.
+  const saver = wall.settings.screensaver;
+  useEffect(() => {
+    if (!saver?.on || asleep || drawing || sign.modal) return;
+    if (now.getTime() - lastTouch.current >= saver.minutes * 60e3) setAsleep(true);
+  }, [now, saver?.on, saver?.minutes, asleep, drawing, sign.modal]);
+  const wake = () => { lastTouch.current = Date.now(); setAsleep(false); };
+
+  const saverData = useMemo<SaverData>(() => {
+    const w = wall.weather;
+    return {
+      homeName: wall.home.name,
+      kids: wall.kids,
+      events: wall.family[0]?.events ?? [],
+      lunch: wall.lunch,
+      teamGoals: wall.teamGoals ?? [],
+      pictures: [
+        ...(wall.photoFrame?.photos ?? []).map((p) => ({ url: p.url, caption: p.caption })),
+        ...(wall.doodles ?? []).slice(0, 4).map((d) => ({ url: d.url, drawing: true, caption: d.by ? `🎨 ${t('by {name}', { name: d.by.name })}` : `🎨 ${t('by the family')}` })),
+      ],
+      seconds: wall.photoFrame?.seconds ?? 12,
+      weather: w?.now ? { icon: weatherIcon(w.now.icon, w.now.isDay), temp: w.now.temp == null ? '' : `${w.now.temp}°`, label: w.now.kidLabel } : null,
+    };
+  }, [wall, t]);
   // Burn-in: move everything a few pixels every few minutes, in a slow loop.
   const step = Math.floor(now.getTime() / 180e3) % 8;
   const drift = [[0, 0], [3, 1], [5, 3], [3, 5], [0, 6], [-3, 5], [-5, 3], [-3, 1]][step];
@@ -168,6 +207,7 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
             <div className="wall-date">{fmt.date.format(now)}</div>
             <div className="wall-home">{wall.home.name}</div>
           </div>
+          {wall.settings.draw && <button type="button" className="btn ghost wall-parents" onClick={() => setDrawing(true)}>{t('🎨 Draw')}</button>}
           <Link to="/picker" className="btn ghost wall-parents">{t('🦝 Pick a raccoon')}</Link>
           <Link to="/login" className="btn ghost wall-parents">{t('🔒 Parents')}</Link>
         </header>
@@ -276,6 +316,7 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
             </div>
           )}
           {wall.photoFrame?.photos.length ? <div className="wall-day wall-day-frame"><PhotoFrame frame={wall.photoFrame} /></div> : null}
+          {wall.settings.draw && <WallDoodles doodles={wall.doodles ?? []} onDraw={() => setDrawing(true)} />}
           {wall.lootden?.screenshots.length ? <div className="wall-day"><ShotShow shots={wall.lootden.screenshots} /></div> : null}
           {wall.lists?.length ? <WallLists lists={wall.lists} onChange={() => void reload()} /> : null}
           {wall.polls.map((p) => (
@@ -289,6 +330,11 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
       </div>
       {sign.error && <p className="wall-error">{sign.error}</p>}
       {sign.modal}
+      {drawing && (
+        <DrawingBoard homeId={wall.home.id} kids={wall.kids} onClose={() => setDrawing(false)}
+          onSaved={() => { setDrawing(false); void reload(); }} />
+      )}
+      {asleep && <Screensaver data={saverData} now={now} clock={fmt.clock.format(now)} date={fmt.date.format(now)} onWake={wake} />}
     </div>
   );
 }

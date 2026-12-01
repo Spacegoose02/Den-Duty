@@ -23,6 +23,7 @@ import { holidaySettings, holidayView, niceFor } from './holiday.ts';
 import { wallLists } from './lists.ts';
 import { syncRequests } from './ninja.ts';
 import { framePhotos } from './photoframe.ts';
+import { homeDoodles } from './doodles.ts';
 import { addDays } from '../../../shared/schedule.ts';
 
 export interface WallSettings {
@@ -32,11 +33,18 @@ export interface WallSettings {
   dim: { on: boolean; from: string; to: string };
   /** Extra things a parent may allow on the shared wall. */
   show: { doctors: boolean; penalties: boolean; timeouts: boolean };
+  /** The family drawing board: a 🎨 Draw button on the wall, and the newest drawings on it. */
+  draw: boolean;
+  /** After this many idle minutes the wall becomes a full-screen front page (The Den Daily) with moving photos. */
+  screensaver: { on: boolean; minutes: number };
 }
 
 export const WALL_DEFAULTS: WallSettings = {
   landing: 'wall', dim: { on: false, from: '21:00', to: '06:30' }, show: { doctors: false, penalties: false, timeouts: false },
+  draw: true, screensaver: { on: false, minutes: 10 },
 };
+
+const okMinutes = (m: unknown): m is number => Number.isInteger(m) && (m as number) >= 1 && (m as number) <= 120;
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -50,6 +58,11 @@ export function wallSettings(db: DatabaseSync, homeId: string): WallSettings {
       to: TIME.test(String(raw.dim?.to)) ? raw.dim!.to : WALL_DEFAULTS.dim.to,
     },
     show: { doctors: !!raw.show?.doctors, penalties: !!raw.show?.penalties, timeouts: !!raw.show?.timeouts },
+    draw: raw.draw ?? WALL_DEFAULTS.draw,
+    screensaver: {
+      on: !!raw.screensaver?.on,
+      minutes: okMinutes(raw.screensaver?.minutes) ? raw.screensaver!.minutes : WALL_DEFAULTS.screensaver.minutes,
+    },
   };
 }
 
@@ -130,8 +143,8 @@ export async function wallData(db: DatabaseSync, homeId: string) {
   }));
 
   return {
-    home: { name: home.name, pointsName: home.pointsName, pointsIcon: home.pointsIcon, theme: home.theme, timezone: home.timezone, language: home.language },
-    today, tomorrow, settings: { landing: settings.landing, dim: settings.dim },
+    home: { id: homeId, name: home.name, pointsName: home.pointsName, pointsIcon: home.pointsIcon, theme: home.theme, timezone: home.timezone, language: home.language },
+    today, tomorrow, settings: { landing: settings.landing, dim: settings.dim, draw: settings.draw, screensaver: settings.screensaver },
     kids: kidCards, family, lunch: lunch.map((x) => ({ title: x.title, time: x.time })), polls,
     teamGoals: teamGoals(db, homeId).filter((g) => g.status === 'active'),
     // LootDen, the family's game library: who's playing, the next game night and screenshots (when linked).
@@ -144,6 +157,8 @@ export async function wallData(db: DatabaseSync, homeId: string) {
     photoFrame: await framePhotos(db, homeId),
     // Shared lists marked for the wall (open items only), with Nighttime Ninja's answers to grocery requests.
     lists: await syncRequests(db, homeId).then(() => wallLists(db, homeId)),
+    // The family drawing board (when on): the newest drawings.
+    doodles: settings.draw ? homeDoodles(db, homeId, 8) : [],
   };
 }
 
@@ -166,12 +181,15 @@ export function wallRoutes(app: FastifyInstance, db: DatabaseSync): void {
     const cur = wallSettings(db, ctx.homeId);
     if (b.landing != null && b.landing !== 'wall' && b.landing !== 'picker') throw new HttpError(400, 'landing is wall or picker');
     for (const t of [b.dim?.from, b.dim?.to]) if (t != null && !TIME.test(String(t))) throw new HttpError(400, 'Times look like 21:00');
+    if (b.screensaver?.minutes != null && !okMinutes(b.screensaver.minutes)) throw new HttpError(400, 'The screensaver starts after 1 to 120 minutes');
     const next: WallSettings = {
       landing: b.landing ?? cur.landing,
       dim: { on: b.dim?.on ?? cur.dim.on, from: b.dim?.from ?? cur.dim.from, to: b.dim?.to ?? cur.dim.to },
       show: {
         doctors: b.show?.doctors ?? cur.show.doctors, penalties: b.show?.penalties ?? cur.show.penalties, timeouts: b.show?.timeouts ?? cur.show.timeouts,
       },
+      draw: !!(b.draw ?? cur.draw),
+      screensaver: { on: !!(b.screensaver?.on ?? cur.screensaver.on), minutes: b.screensaver?.minutes ?? cur.screensaver.minutes },
     };
     next.dim.on = !!next.dim.on;
     next.show = { doctors: !!next.show.doctors, penalties: !!next.show.penalties, timeouts: !!next.show.timeouts };

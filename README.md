@@ -75,6 +75,8 @@ Den Duty is the sibling of [Nighttime Ninja](https://github.com/Spacegoose02/Nig
 - **Chore trading**: siblings swap today's chores or team up and split the points, with a parent check by default.
 - **Family meeting**: a guided weekly sit-down with last week's results, cheers, votes and each kid's plan for the week.
 - **Photo frame** on the family wall: an Immich album and this week's photo-proof highlights.
+- **Drawing board** on the family wall: tap 🎨 Draw for a full-screen finger-paint pad (colors, brush sizes, eraser, undo), pick who drew it and hang it on the wall. The newest drawings show on the wall and its screensaver; parents can take any down in Settings → Family wall. On by default.
+- **Wall screensaver, The Den Daily** (Settings → Family wall, off by default): after a few idle minutes the wall becomes a family front page with a big clock, moving pictures from the photo frame and drawing board, and today's headlines (who finished everything, badges, streaks, goals, events, lunch). Any tap wakes it.
 - **Voice**: spoken answers and "I finished the dishes" through Home Assistant Assist. See [docs/voice.md](docs/voice.md).
 - **Offline tablet**: the family tablet keeps working when the Wi-Fi drops. Pages come from a saved copy, and chores, habits and feelings a kid taps wait in an outbox and send themselves when it's back.
 - **Languages**: kid boards, the kid picker, the family wall and read-aloud in **English, Spanish or French**, for the whole family or per kid. The parent app stays in English.

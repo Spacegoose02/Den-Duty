@@ -1081,3 +1081,65 @@ button.link { background: none; border: none; padding: 0; min-height: 0; color: 
 .app-section-title strong { font-size: 1.1rem; }
 .app-section > .stack { padding: 0 18px 18px; }
 @media (max-width: 640px) { .settings-find { flex-basis: 100%; } }
+
+/* The family drawing board: a full-screen finger-paint pad over the wall. */
+.draw { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; gap: 10px; padding: clamp(8px, 1.4vw, 18px); }
+.draw-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.draw-bar .btn { min-height: 48px; }
+.draw-bar .btn.on { background: var(--primary); color: var(--on-primary, #fff); }
+.draw-title { font-size: 1.25rem; font-weight: 900; }
+.draw-colors, .draw-sizes, .draw-artists { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.draw-color { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--surface); box-shadow: 0 0 0 2px var(--border); cursor: pointer; }
+.draw-color.on { box-shadow: 0 0 0 4px var(--text); transform: scale(1.08); }
+.draw-size { width: 48px; height: 48px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); display: grid; place-items: center; cursor: pointer; }
+.draw-size span { display: block; border-radius: 50%; background: var(--text); }
+.draw-size.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, var(--surface)); }
+.draw-page { position: relative; flex: 1; min-height: 0; border-radius: 18px; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 2px var(--border); }
+.draw-canvas { display: block; touch-action: none; cursor: crosshair; }
+.draw-hint { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #b8bcc2; font-size: clamp(1.4rem, 3vw, 2.2rem); font-weight: 800; }
+.draw-artist { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 4px 12px 4px 6px; border-radius: 999px; border: 2px solid var(--border); background: var(--surface); color: var(--text); font-weight: 800; cursor: pointer; }
+.draw-artist.on { border-color: var(--kid, var(--primary)); background: color-mix(in srgb, var(--kid, var(--primary)) 16%, var(--surface)); }
+.wall-doodles { text-align: left; justify-content: flex-start; align-items: stretch; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.wall-doodles img { background: #fff; object-fit: contain; max-height: 240px; }
+
+/* The wall's screensaver: The Den Daily, a family front page. */
+.daily { position: fixed; inset: 0; z-index: 50; background: var(--bg); color: var(--text); cursor: pointer; overflow: hidden; animation: daily-in 1.2s ease; }
+@keyframes daily-in { from { opacity: 0; } to { opacity: 1; } }
+.daily-inner { height: 100%; display: flex; flex-direction: column; gap: clamp(10px, 2vh, 22px); padding: clamp(14px, 2.4vw, 36px); transition: transform 3s ease; }
+.daily-mast { display: flex; align-items: flex-end; gap: clamp(14px, 2.4vw, 32px); border-bottom: 4px double var(--text); padding-bottom: 10px; }
+.daily-clock { font-size: clamp(3rem, 8vw, 6.5rem); font-weight: 900; line-height: 0.9; font-variant-numeric: tabular-nums; }
+.daily-title { font-family: Georgia, 'Times New Roman', serif; font-size: clamp(2rem, 5vw, 4rem); font-weight: 900; letter-spacing: 0.01em; line-height: 1; }
+.daily-sub { color: var(--muted); font-weight: 700; font-size: clamp(0.95rem, 1.6vw, 1.25rem); margin-top: 4px; }
+.daily-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: clamp(14px, 2vw, 28px); }
+.daily-body.no-photo { grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); }
+@media (orientation: portrait) { .daily-body, .daily-body.no-photo { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1.1fr) auto; } }
+.daily-photo { position: relative; margin: 0; border-radius: 22px; overflow: hidden; background: #000; min-height: 0; }
+.daily-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation-timing-function: ease-in-out; animation-fill-mode: both; }
+.daily-photo figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 18px 14px; color: #fff; font-weight: 800; font-size: clamp(1rem, 1.8vw, 1.4rem); background: linear-gradient(transparent, rgba(0, 0, 0, 0.65)); }
+/* Moving pictures: four slow pan-and-zoom paths that take turns, fading in. */
+.kb-0 { animation-name: kb0; } .kb-1 { animation-name: kb1; } .kb-2 { animation-name: kb2; } .kb-3 { animation-name: kb3; }
+@keyframes kb0 { 0% { opacity: 0; transform: scale(1) translate(0, 0); } 8% { opacity: 1; } 100% { opacity: 1; transform: scale(1.14) translate(-2%, -2%); } }
+@keyframes kb1 { 0% { opacity: 0; transform: scale(1.14) translate(2%, 0); } 8% { opacity: 1; } 100% { opacity: 1; transform: scale(1) translate(0, 0); } }
+@keyframes kb2 { 0% { opacity: 0; transform: scale(1.05) translate(-2%, 2%); } 8% { opacity: 1; } 100% { opacity: 1; transform: scale(1.16) translate(2%, -1%); } }
+@keyframes kb3 { 0% { opacity: 0; transform: scale(1.16) translate(0, -2%); } 8% { opacity: 1; } 100% { opacity: 1; transform: scale(1.04) translate(-1%, 2%); } }
+@media (prefers-reduced-motion: reduce) { .daily-photo img { animation-name: frame-in !important; } .daily-parade-kid { animation: none !important; } }
+.daily-parade { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(14px, 3vw, 40px); border-radius: 22px; background: var(--surface); padding: 20px; }
+.daily-parade-kid { display: flex; flex-direction: column; align-items: center; gap: 6px; animation: daily-bob 4s ease-in-out infinite; }
+.daily-parade-name { font-weight: 900; font-size: 1.4rem; color: var(--kid); }
+@keyframes daily-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+.daily-news { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+.daily-head { font-family: Georgia, 'Times New Roman', serif; margin: 0; font-size: clamp(1.4rem, 2.4vw, 2rem); border-bottom: 2px solid var(--border); padding-bottom: 6px; }
+.daily-item { display: flex; gap: 10px; align-items: baseline; font-size: clamp(1.05rem, 1.8vw, 1.45rem); font-weight: 700; line-height: 1.25; padding-left: 10px; border-left: 5px solid var(--border); animation: frame-in .8s ease; }
+.daily-icon { flex-shrink: 0; }
+.daily-kids { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.daily-kid { display: grid; grid-template-columns: 40px auto 1fr auto; align-items: center; gap: 10px; font-weight: 800; }
+.daily-kid-name { font-size: 1.1rem; }
+.daily-bar { height: 14px; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); overflow: hidden; }
+.daily-bar span { display: block; height: 100%; border-radius: inherit; background: var(--kid); }
+.daily-kid-num { font-variant-numeric: tabular-nums; color: var(--muted); }
+.daily-foot { text-align: center; color: var(--muted); font-weight: 700; font-size: 0.95rem; }
+.doodle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+.doodle-card { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.doodle-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; border-radius: 10px; border: 1px solid var(--border); }
+.doodle-card figcaption { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.daily-photo img.drawing { object-fit: contain; background: #fff; }
