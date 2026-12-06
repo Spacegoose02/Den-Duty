@@ -108,6 +108,30 @@ function ThingGlyph({ kind }: { kind: string }) {
   }
 }
 
+// ---------- stairs: treads across the whole room and an arrow up the middle ----------
+
+function Treads({ room }: { room: HouseRoom }) {
+  const b = bbox(room.points);
+  const along = b.h >= b.w; // treads run across the short side
+  const len = along ? b.h : b.w;
+  const n = Math.max(4, Math.floor(len / 18));
+  const step = len / n;
+  const lines = Array.from({ length: n - 1 }, (_, i) => {
+    const t = (i + 1) * step;
+    return along ? `M${b.x} ${b.y + t} H${b.x + b.w}` : `M${b.x + t} ${b.y} V${b.y + b.h}`;
+  });
+  const [cx, cy] = [b.x + b.w / 2, b.y + b.h / 2];
+  const arrow = along
+    ? `M${cx} ${b.y + b.h - 10} V${b.y + 14} M${cx - 9} ${b.y + 26} L${cx} ${b.y + 14} L${cx + 9} ${b.y + 26}`
+    : `M${b.x + 10} ${cy} H${b.x + b.w - 14} M${b.x + b.w - 26} ${cy - 9} L${b.x + b.w - 14} ${cy} L${b.x + b.w - 26} ${cy + 9}`;
+  return (
+    <g clipPath={`url(#hm-clip-${room.id})`} strokeWidth={1.6} opacity={0.8}>
+      <path d={lines.join(' ')} />
+      <path d={arrow} strokeWidth={2.2} />
+    </g>
+  );
+}
+
 // ---------- footprints ----------
 
 /** A left or right foot pointing up, about 26 units long. Arcade feet are chunky pixels. */
@@ -240,7 +264,8 @@ export function HouseDrawing({ floor, style, live, showPhoto, onRoom, selected, 
       <g fill="none" stroke={look.line} strokeLinejoin="round" strokeLinecap="round" filter={stroke}>
         {list.map((r) => (
           <g key={r.id}>
-            {(r.kind === 'closet' || r.kind === 'stairs') && <polygon points={poly(r.points)} fill={`url(#${id}-hatch)`} stroke="none" />}
+            {r.kind === 'closet' && <polygon points={poly(r.points)} fill={`url(#${id}-hatch)`} stroke="none" />}
+            {r.kind === 'stairs' && <Treads room={r} />}
             <polygon points={poly(r.points)} strokeWidth={style === 'inked' ? 5 : 3} stroke={look.wall} />
             {style === 'inked' && <polygon points={poly(r.points)} strokeWidth={1.2} stroke={look.wall} transform="translate(2.5,2)" opacity={0.5} />}
             <g stroke={look.thing} strokeWidth={style === 'inked' ? 2 : 1.8}>
@@ -258,7 +283,7 @@ export function HouseDrawing({ floor, style, live, showPhoto, onRoom, selected, 
         const [cx, cy] = centroid(r.points);
         const b = bbox(r.points);
         const text = label(r.name);
-        const size = Math.max(13, Math.min(32, (b.w * 0.85) / Math.max(4, text.length * (look.upper ? 0.68 : 0.55)), b.h * 0.3));
+        const size = Math.max(9, Math.min(r.kind === 'stairs' ? 17 : 32, (b.w * 0.85) / Math.max(4, text.length * (look.upper ? 0.68 : 0.55)), b.h * 0.3));
         const on = live?.rooms[r.id];
         return (
           <g key={r.id} className="hm-label" fontFamily={look.font} textAnchor="middle" fill={look.label}
