@@ -26,6 +26,7 @@ import { Recap } from './pages/Recap.tsx';
 import { Meeting } from './pages/Meeting.tsx';
 import { AllowancePage } from './components/Money.tsx';
 import { Ask } from './pages/Ask.tsx';
+import { HouseMapPage } from './pages/HouseMap.tsx';
 
 const NAV = [
   { to: '/', ico: '🏠', label: 'Home', end: true },
@@ -39,6 +40,7 @@ const NAV = [
   { to: '/parent-duty', ico: '📝', label: 'Parent Duty' },
   { to: '/ask', ico: '⚖️', label: 'Ask' },
   { to: '/lists', ico: '🛒', label: 'Lists' },
+  { to: '/map', ico: '🗺️', label: 'Home map' },
   { to: '/reminders', ico: '🔔', label: 'Reminders' },
   { to: '/settings', ico: '⚙️', label: 'Settings' },
 ];
@@ -105,6 +107,7 @@ export function App() {
           <Route path="/calendar" element={<Week />} />
           <Route path="/reminders" element={<Reminders />} />
           <Route path="/lists" element={<ListsPage />} />
+          <Route path="/map" element={<HouseMapPage />} />
           <Route path="/week" element={<Navigate to="/calendar" replace />} />
           <Route path="/chores" element={<Chores />} />
           <Route path="/kids" element={<Kids />} />

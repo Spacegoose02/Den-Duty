@@ -19,6 +19,7 @@ import { PhotoFrameCard } from '../components/PhotoFrame.tsx';
 import { LANGUAGES } from '../../../shared/languages.ts';
 import { TradeModeCard } from '../components/Trades.tsx';
 import { ReadAloudVoiceCard } from '../components/ReadAloudVoice.tsx';
+import { MAP_STYLES, type HouseMapData } from '../components/HouseMap.tsx';
 
 function Profile() {
   const { who, home, refresh, toast } = useApp();
@@ -747,13 +748,78 @@ function WeatherCard() {
 }
 
 
+/** Home Assistant for the home map: its address and a long-lived token, and how the map shows on the wall. */
+function HomeMapCard() {
+  const { base, toast } = useApp();
+  const [m, reload] = useLoad<HouseMapData>(`${base}/house`);
+  const [url, setUrl] = useState<string | null>(null);
+  const [token, setToken] = useState('');
+  const [check, setCheck] = useState<string | null>(null);
+  if (!m?.hass) return null;
+  const s = m.settings;
+  const link = async (body: { url: string | null; token?: string }) => {
+    try {
+      await api(`${base}/house/hass`, { method: 'PUT', body });
+      setUrl(null); setToken(''); await reload();
+      if (body.url) await test(); else { setCheck(null); toast('Home Assistant unlinked'); }
+    } catch (e) { toast((e as Error).message); }
+  };
+  const test = async () => {
+    try {
+      const r = await api<{ name: string | null; version: string | null; lights: number; sensors: number }>(`${base}/house/hass/test`, { method: 'POST', body: {} });
+      setCheck(`✅ Connected to ${r.name ?? 'Home Assistant'}${r.version ? ` (${r.version})` : ''}: ${r.lights} lights and switches, ${r.sensors} binary sensors.`);
+    } catch (e) { setCheck(`⚠️ ${(e as Error).message}`); }
+  };
+  const save = async (patch: Partial<HouseMapData['settings']>) => {
+    try { await api(`${base}/house/settings`, { method: 'PUT', body: patch }); await reload(); } catch (e) { toast((e as Error).message); }
+  };
+  const Switch = ({ on, label, hint, onFlip }: { on: boolean; label: string; hint: string; onFlip: () => void }) => (
+    <button type="button" className={`switch${on ? ' on' : ''}`} aria-pressed={on} onClick={onFlip}>
+      <span className="switch-knob" aria-hidden />
+      <span><strong>{label}</strong><br /><span className="small muted">{hint}</span></span>
+    </button>
+  );
+  const rooms = m.floors.reduce((n, f) => n + f.rooms.length, 0);
+  return (
+    <AppSection id="home-map" title="🗺️ Home map" pitch="Your house drawn floor by floor, with Home Assistant lights and motion."
+      status={m.hass.linked ? (rooms ? 'Linked' : 'Linked, no rooms yet') : m.hass.url ? 'Needs a token' : null} warn={!!m.hass.url && !m.hass.linked}>
+      <p className="small muted" style={{ margin: 0 }}>
+        Draw your house on the <Link to="/map">Home map</Link> page (a floor-plan photo or sketch can be traced by Claude), then tie each room to its
+        lights and motion sensors. Lit rooms glow, tapping a room switches its lights, and footprints walk through rooms where someone is moving.
+        In Home Assistant, open your profile, then <strong>Security → Long-lived access tokens</strong>, make one, and paste it here with Home Assistant's address.
+        The token stays on the Den Duty server.
+      </p>
+      <div className="row">
+        <input placeholder="http://homeassistant.local:8123" value={url ?? m.hass.url ?? ''} onChange={(e) => setUrl(e.target.value)} style={{ flex: 2, minWidth: 220 }} aria-label="Home Assistant's address" />
+        <input type="password" placeholder={m.hass.tokenHint ? `Token saved (${m.hass.tokenHint})` : 'Long-lived access token'} value={token} onChange={(e) => setToken(e.target.value)}
+          style={{ flex: 1, minWidth: 180 }} aria-label="Home Assistant access token" autoComplete="off" />
+        <button className="primary" onClick={() => void link({ url: (url ?? m.hass!.url ?? '').trim(), ...(token.trim() ? { token: token.trim() } : {}) })}>Save</button>
+        {m.hass.linked && <button className="ghost" onClick={() => void test()}>Test</button>}
+        {m.hass.url && <button className="ghost" onClick={() => void link({ url: null })}>Unlink</button>}
+      </div>
+      {check && <p className="small" style={{ margin: 0 }}>{check}</p>}
+      <div className="row">
+        <span>Look</span>
+        <div className="seg" role="group" aria-label="Map look">
+          {MAP_STYLES.map((x) => <button key={x.id} className={s.style === x.id ? 'on' : ''} title={x.about} onClick={() => void save({ style: x.id })}>{x.label}</button>)}
+        </div>
+      </div>
+      <div className="switch-grid">
+        <Switch on={s.wall} label="🖼️ On the family wall" hint="A House tile on the wall that opens the full map" onFlip={() => void save({ wall: !s.wall })} />
+        <Switch on={s.kidsLights} label="💡 Kids can switch lights" hint="From the wall's map. Parents always can." onFlip={() => void save({ kidsLights: !s.kidsLights })} />
+        <Switch on={s.showPhoto} label="🖼️ Show the floor-plan picture" hint="Faintly, under the drawing" onFlip={() => void save({ showPhoto: !s.showPhoto })} />
+      </div>
+    </AppSection>
+  );
+}
+
 type TabId = 'home' | 'points' | 'family' | 'calendars' | 'apps' | 'account' | 'server';
 const TABS: { id: TabId; label: string; about: string; adminOnly?: boolean }[] = [
   { id: 'home', label: '🏠 Home', about: 'Name, points, language, theme and the week.' },
   { id: 'points', label: '⭐ Points and fun', about: 'How points work, chore trades, screen time and holiday mode.' },
   { id: 'family', label: '👪 Family and tablets', about: 'Other parents and caregivers, the family tablet, the family wall, its screensaver and drawing board, and the photo frame.' },
   { id: 'calendars', label: '📅 Calendars', about: 'Chores in Google Calendar, other calendars on the week, and two-way sync.' },
-  { id: 'apps', label: '🧩 Apps and AI', about: 'AI ideas and the other family apps Den Duty can talk to. Tap one to set it up.' },
+  { id: 'apps', label: '🧩 Apps and AI', about: 'AI ideas, the other family apps Den Duty can talk to, and the home map. Tap one to set it up.' },
   { id: 'account', label: '🙂 You', about: 'Your name, avatar and theme, notifications on this device, and how you sign in.' },
   { id: 'server', label: '🛠️ Server', about: 'Everyone on this server, how they sign in, and backups.', adminOnly: true },
 ];
@@ -767,7 +833,7 @@ const CARD_TAB: Record<string, TabId> = {
   rules: 'points', negative: 'points', surprise: 'points', helpdesk: 'points', trades: 'points', 'screen-time': 'points', holiday: 'points',
   parents: 'family', 'two-homes': 'family', tablets: 'family', 'family-wall': 'family', 'photo-frame': 'family',
   calendars: 'calendars', 'calendar-sync': 'calendars',
-  ai: 'apps', lootden: 'apps', bookbandit: 'apps', ninja: 'apps', wishes: 'apps', sports: 'apps', weather: 'apps', api: 'apps',
+  ai: 'apps', lootden: 'apps', bookbandit: 'apps', ninja: 'apps', wishes: 'apps', sports: 'apps', weather: 'apps', 'home-map': 'apps', api: 'apps',
   profile: 'account', notifications: 'account', security: 'account',
   people: 'server', 'sign-in-provider': 'server', backups: 'server',
 };
@@ -805,6 +871,7 @@ const FINDABLE: { label: string; words: string; card: string }[] = [
   { label: 'Wishes', words: 'wishlist', card: 'wishes' },
   { label: 'Sports tracker', words: 'teams scores', card: 'sports' },
   { label: 'Weather Scout', words: 'forecast', card: 'weather' },
+  { label: 'Home map and Home Assistant lights', words: 'floor plan house rooms lights motion footprints ha arcade retro fallout', card: 'home-map' },
   { label: 'Home Assistant, API tokens and webhook', words: 'automation ha token key webhook api', card: 'api' },
   { label: 'Your name, avatar and theme', words: 'profile raccoon', card: 'profile' },
   { label: 'Pair your phone', words: 'device code sign out logout', card: 'profile' },
@@ -933,6 +1000,7 @@ export function Settings() {
           <WishesCard />
           <SportsCard />
           <WeatherCard />
+          <HomeMapCard />
           <ApiTokensCard />
         </>
       )}

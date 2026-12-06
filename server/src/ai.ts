@@ -101,7 +101,7 @@ export function buildPrompt(c: IdeaContext): string {
 }
 
 /** One structured request to Claude with the home's key. Throws friendly HttpErrors for the app to show. */
-async function askJson<T>(db: DatabaseSync, homeId: string, system: string, prompt: string | Anthropic.Beta.BetaContentBlockParam[] | Anthropic.Beta.BetaMessageParam[], schema: Record<string, unknown>): Promise<T> {
+async function askJson<T>(db: DatabaseSync, homeId: string, system: string, prompt: string | Anthropic.Beta.BetaContentBlockParam[] | Anthropic.Beta.BetaMessageParam[], schema: Record<string, unknown>, effort: 'low' | 'medium' | 'high' = 'low'): Promise<T> {
   // A plain prompt is one user turn; a list of { role, content } turns is a whole conversation (the chats).
   const messages: Anthropic.Beta.BetaMessageParam[] = Array.isArray(prompt) && prompt.length > 0 && 'role' in prompt[0]
     ? prompt as Anthropic.Beta.BetaMessageParam[]
@@ -118,7 +118,7 @@ async function askJson<T>(db: DatabaseSync, homeId: string, system: string, prom
       // If the model declines for policy reasons, let the API retry on its recommended fallback model.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+      output_config: { effort, format: { type: 'json_schema', schema } },
       system,
       messages,
     });
@@ -534,4 +534,64 @@ export async function mathExplain(db: DatabaseSync, homeId: string, fact: string
   const explanation = (Array.isArray(r.explanation) ? r.explanation : []).map((s) => String(s).trim().slice(0, 300)).filter(Boolean).slice(0, 5);
   if (!explanation.length) throw new HttpError(502, 'Rocky lost his train of thought. Try again?');
   return { explanation, picture: String(r.picture ?? '').slice(0, 400), memoryHook: String(r.memoryHook ?? '').trim().slice(0, 300) };
+}
+
+// ---------- the home map: tracing a floor-plan photo or sketch into rooms ----------
+
+export const HOUSE_ROOM_KINDS = ['bedroom', 'kitchen', 'bathroom', 'living', 'dining', 'office', 'laundry', 'garage', 'hall', 'stairs', 'closet', 'playroom', 'basement', 'porch', 'room'] as const;
+export const HOUSE_THINGS = ['bed', 'sofa', 'table', 'desk', 'tv', 'tub', 'shower', 'toilet', 'sink', 'stove', 'fridge', 'washer', 'stairs', 'car', 'plant', 'door'] as const;
+
+export interface TracedRoom { name: string; kind: string; points: [number, number][]; things: { kind: string; x: number; y: number }[] }
+
+const TRACE_SCHEMA = {
+  type: 'object',
+  properties: {
+    rooms: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'The room\'s label as written, or a plain name like "Kitchen" or "Bedroom 2"' },
+          kind: { type: 'string', enum: [...HOUSE_ROOM_KINDS] },
+          points: {
+            type: 'array', description: 'The room outline, corners in order (usually 4, more for L shapes), on the canvas described',
+            items: { type: 'array', items: { type: 'number' } },
+          },
+          things: {
+            type: 'array', description: 'Fixtures and big furniture drawn in this room (at most 4), each at its center on the canvas',
+            items: {
+              type: 'object',
+              properties: { kind: { type: 'string', enum: [...HOUSE_THINGS] }, x: { type: 'number' }, y: { type: 'number' } },
+              required: ['kind', 'x', 'y'], additionalProperties: false,
+            },
+          },
+        },
+        required: ['name', 'kind', 'points', 'things'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['rooms'],
+  additionalProperties: false,
+};
+
+export function tracePrompt(height: number): string {
+  return [
+    'This is a floor plan of one floor of a family home: a listing floor plan, a photo of one, or a hand-drawn sketch.',
+    `Trace every room as an outline on a canvas 1000 wide and ${height} tall: (0,0) is the picture's top-left corner and (1000,${height}) its bottom-right.`,
+    'Rooms that touch share their wall lines exactly, so the traced plan reads as one tidy drawing. Keep corners square unless the plan clearly is not.',
+    'Include halls, closets, stairs and porches you can see. Name rooms with the labels on the plan; when there are none, use plain names.',
+    'Add the fixtures and big furniture you can see (beds, sofas, tubs, toilets, stoves, stairs), up to four per room. Never invent rooms that are not there.',
+  ].join('\n');
+}
+
+/** Traces a floor plan picture into rooms. Only the picture is sent. */
+export async function traceFloorPlan(db: DatabaseSync, homeId: string, image: { mediaType: string; data: string }, height: number): Promise<TracedRoom[]> {
+  const parsed = await askJson<{ rooms?: TracedRoom[] }>(db, homeId,
+    'You are a careful architectural draftsperson. You trace floor plans into clean room outlines.',
+    [
+      { type: 'image', source: { type: 'base64', media_type: image.mediaType as 'image/png', data: image.data } },
+      { type: 'text', text: tracePrompt(height) },
+    ], TRACE_SCHEMA, 'medium');
+  return Array.isArray(parsed?.rooms) ? parsed.rooms : [];
 }

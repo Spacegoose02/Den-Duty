@@ -36,7 +36,11 @@ export async function shrinkPhoto(file: File): Promise<string> {
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(pic.width * scale));
     canvas.height = Math.max(1, Math.round(pic.height * scale));
-    canvas.getContext('2d')!.drawImage(pic.source, 0, 0, canvas.width, canvas.height);
+    const ctx = canvas.getContext('2d')!;
+    // A JPEG has no see-through parts: put see-through pictures (a PNG sketch) on white, not black.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(pic.source, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/jpeg', 0.8);
   } finally {
     pic.done();

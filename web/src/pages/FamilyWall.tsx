@@ -15,6 +15,7 @@ import { WallSports, type KidSports } from '../components/Sports.tsx';
 import { WallWeather, weatherIcon, type HomeWeather } from '../components/Weather.tsx';
 import { DrawingBoard, WallDoodles, type Doodle } from '../components/DrawingBoard.tsx';
 import { Screensaver, type SaverData } from '../components/Screensaver.tsx';
+import { HouseMapScreen, WallHouse } from '../components/HouseMap.tsx';
 import { WallHoliday, WallNice, type HolidayView } from '../components/Holiday.tsx';
 
 interface WallKid {
@@ -51,6 +52,8 @@ interface Wall {
   photoFrame?: { seconds: number; photos: { url: string; caption: string | null; kind: 'immich' | 'proof' }[] } | null;
   /** The family drawing board's newest pictures, when it's on. */
   doodles?: Doodle[];
+  /** The home map is on the wall (it loads its own drawing and live lights). */
+  houseMap?: boolean;
 }
 interface LootDenWall {
   nowPlaying: { name: string; title: string; device: string; playedFor: string }[];
@@ -157,6 +160,7 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
 
   const dim = wall.settings.dim.on && inWindow(now, wall.settings.dim.from, wall.settings.dim.to);
   const [drawing, setDrawing] = useState(false);
+  const [house, setHouse] = useState(false);
   const [asleep, setAsleep] = useState(false);
   const lastTouch = useRef(Date.now());
 
@@ -170,9 +174,9 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
   // The screensaver comes on after the idle minutes, but never mid-drawing or mid-sign-in.
   const saver = wall.settings.screensaver;
   useEffect(() => {
-    if (!saver?.on || asleep || drawing || sign.modal) return;
+    if (!saver?.on || asleep || drawing || house || sign.modal) return;
     if (now.getTime() - lastTouch.current >= saver.minutes * 60e3) setAsleep(true);
-  }, [now, saver?.on, saver?.minutes, asleep, drawing, sign.modal]);
+  }, [now, saver?.on, saver?.minutes, asleep, drawing, house, sign.modal]);
   const wake = () => { lastTouch.current = Date.now(); setAsleep(false); };
 
   const saverData = useMemo<SaverData>(() => {
@@ -207,6 +211,7 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
             <div className="wall-date">{fmt.date.format(now)}</div>
             <div className="wall-home">{wall.home.name}</div>
           </div>
+          {wall.houseMap && <button type="button" className="btn ghost wall-parents" onClick={() => setHouse(true)}>{t('🏠 House')}</button>}
           {wall.settings.draw && <button type="button" className="btn ghost wall-parents" onClick={() => setDrawing(true)}>{t('🎨 Draw')}</button>}
           <Link to="/picker" className="btn ghost wall-parents">{t('🦝 Pick a raccoon')}</Link>
           <Link to="/login" className="btn ghost wall-parents">{t('🔒 Parents')}</Link>
@@ -316,6 +321,7 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
             </div>
           )}
           {wall.photoFrame?.photos.length ? <div className="wall-day wall-day-frame"><PhotoFrame frame={wall.photoFrame} /></div> : null}
+          {wall.houseMap && <WallHouse homeId={wall.home.id} onOpen={() => setHouse(true)} t={t} />}
           {wall.settings.draw && <WallDoodles doodles={wall.doodles ?? []} onDraw={() => setDrawing(true)} />}
           {wall.lootden?.screenshots.length ? <div className="wall-day"><ShotShow shots={wall.lootden.screenshots} /></div> : null}
           {wall.lists?.length ? <WallLists lists={wall.lists} onChange={() => void reload()} /> : null}
@@ -334,6 +340,7 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
         <DrawingBoard homeId={wall.home.id} kids={wall.kids} onClose={() => setDrawing(false)}
           onSaved={() => { setDrawing(false); void reload(); }} />
       )}
+      {house && <HouseMapScreen homeId={wall.home.id} onClose={() => setHouse(false)} t={t} />}
       {asleep && <Screensaver data={saverData} now={now} clock={fmt.clock.format(now)} date={fmt.date.format(now)} onWake={wake} />}
     </div>
   );
