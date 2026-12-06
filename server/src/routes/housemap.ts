@@ -433,6 +433,53 @@ export function houseMapRoutes(app: FastifyInstance, db: DatabaseSync): void {
     return floorsOf(db, ctx.homeId, true).find((x) => x.id === f.id);
   });
 
+  // The whole map as a file (floors and rooms, without pictures), to keep or to load into another home.
+  app.get(`${base}/export`, async (req, reply) => {
+    const ctx = homeCtx(db, req, 'parent');
+    const floors = floorsOf(db, ctx.homeId, true).map((f) => ({
+      name: f.name, aspect: f.aspect, rooms: f.rooms.map(({ name, kind, points, things, lights, motion }) => ({ name, kind, points, things, lights, motion })),
+    }));
+    return reply.header('content-disposition', 'attachment; filename="home-map.json"').send({ denDutyHouseMap: 1, floors });
+  });
+
+  // { floors: [...] (as exported), replace?: true } adds the floors, or swaps every floor for them.
+  app.post(`${base}/import`, { bodyLimit: 1024 * 1024 }, async (req) => {
+    const ctx = homeCtx(db, req, 'parent');
+    const b = (req.body ?? {}) as { floors?: unknown; replace?: unknown };
+    if (!Array.isArray(b.floors) || !b.floors.length) throw new HttpError(400, "That file doesn't have a home map in it");
+    const have = b.replace ? 0 : (db.prepare('SELECT COUNT(*) AS n FROM house_floors WHERE home_id = ?').get(ctx.homeId) as Row).n as number;
+    if (have + b.floors.length > MAX_FLOORS) throw new HttpError(400, `Up to ${MAX_FLOORS} floors`);
+    const floors = b.floors.map((raw, i) => {
+      const f = (raw && typeof raw === 'object' ? raw : {}) as Row;
+      const aspect = typeof f.aspect === 'number' && Number.isFinite(f.aspect) ? clamp(f.aspect, 0.3, 2) : 0.7;
+      const list = Array.isArray(f.rooms) ? f.rooms : [];
+      if (list.length > MAX_ROOMS) throw new HttpError(400, `Up to ${MAX_ROOMS} rooms on a floor`);
+      const rooms = list.map((r, j) => {
+        const room = cleanRoom(r, heightOf(aspect));
+        if (!room) throw new HttpError(400, `Floor ${i + 1}, room ${j + 1} needs a name and at least three corners`);
+        return room;
+      });
+      return { name: str(f.name, 40) ?? `Floor ${i + 1}`, aspect, rooms };
+    });
+    tx(db, () => {
+      if (b.replace) {
+        for (const f of db.prepare('SELECT image FROM house_floors WHERE home_id = ? AND image IS NOT NULL').all(ctx.homeId) as Row[]) {
+          fs.rmSync(path.join(imgDir(ctx.homeId), path.basename(f.image as string)), { force: true });
+        }
+        db.prepare('DELETE FROM house_floors WHERE home_id = ?').run(ctx.homeId);
+      }
+      floors.forEach((f, i) => {
+        const id = newId();
+        db.prepare('INSERT INTO house_floors (id, home_id, name, position, aspect) VALUES (?, ?, ?, ?, ?)').run(id, ctx.homeId, f.name, have + i, f.aspect);
+        f.rooms.forEach((r, j) => {
+          db.prepare('INSERT INTO house_rooms (id, home_id, floor_id, name, kind, shape, things, lights, motion, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(newId(), ctx.homeId, id, r.name, r.kind, JSON.stringify(r.points), JSON.stringify(r.things), JSON.stringify(r.lights), JSON.stringify(r.motion), j);
+        });
+      });
+    });
+    return { floors: floorsOf(db, ctx.homeId, true) };
+  });
+
   // Claude traces the floor's picture into rooms (needs AI ideas on). Nothing is saved: the editor shows the
   // tracing to fix up, and saving it replaces the floor's rooms.
   app.post(`${base}/floors/:floorId/trace`, async (req) => {

@@ -171,3 +171,27 @@ test('Claude traces a floor-plan picture into rooms, sending only the picture', 
   assert.ok(msg.includes('1000 wide and 700 tall'));
   assert.ok(!msg.includes('Avaleigh') && !msg.includes('Den'), 'no names leave the server');
 });
+
+test('a map exports to a file and imports into another home', async () => {
+  const a = await family();
+  const f = (await a.call(a.mom, 'POST', `${a.base}/house/floors`, { name: 'Upstairs', aspect: 0.5 })).body;
+  await a.call(a.mom, 'PUT', `${a.base}/house/floors/${f.id}/rooms`, { rooms: [
+    { name: 'Kitchen', kind: 'kitchen', points: [[0, 0], [500, 0], [500, 500], [0, 500]], lights: ['light.kitchen'], things: [{ kind: 'stove', x: 50, y: 50 }] },
+  ] });
+  const file = (await a.call(a.mom, 'GET', `${a.base}/house/export`)).body;
+  assert.equal(file.denDutyHouseMap, 1);
+  assert.deepEqual(file.floors[0].rooms[0].lights, ['light.kitchen']);
+  assert.equal((await a.call(a.tablet, 'GET', `${a.base}/house/export`)).status, 403);
+
+  const b = await family();
+  assert.equal((await b.call(b.mom, 'POST', `${b.base}/house/import`, { floors: [] })).status, 400);
+  assert.equal((await b.call(b.mom, 'POST', `${b.base}/house/import`, { floors: [{ name: 'X', rooms: [{ name: 'Bad', points: [] }] }] })).status, 400);
+  let res = (await b.call(b.mom, 'POST', `${b.base}/house/import`, file)).body;
+  assert.equal(res.floors.length, 1);
+  assert.equal(res.floors[0].height, 500);
+  assert.equal(res.floors[0].rooms[0].name, 'Kitchen');
+  res = (await b.call(b.mom, 'POST', `${b.base}/house/import`, file)).body;
+  assert.equal(res.floors.length, 2, 'adds by default');
+  res = (await b.call(b.mom, 'POST', `${b.base}/house/import`, { ...file, replace: true })).body;
+  assert.equal(res.floors.length, 1, 'or replaces');
+});
