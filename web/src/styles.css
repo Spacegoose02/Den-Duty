@@ -1143,3 +1143,44 @@ button.link { background: none; border: none; padding: 0; min-height: 0; color: 
 .doodle-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; border-radius: 10px; border: 1px solid var(--border); }
 .doodle-card figcaption { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .daily-photo img.drawing { object-fit: contain; background: #fff; }
+
+/* ---------- home map ---------- */
+.hm { display: block; width: 100%; height: auto; border-radius: 18px; user-select: none; -webkit-user-select: none; }
+.hm-canvas { border-radius: 18px; box-shadow: var(--shadow-md); overflow: hidden; touch-action: none; }
+.hm-canvas .hm { border-radius: 0; }
+.hm-hit { cursor: pointer; outline: none; }
+.hm-hit:hover, .hm-hit:focus-visible { fill: rgb(255 255 255 / 0.07); }
+.hm-inked .hm-hit:hover, .hm-inked .hm-hit:focus-visible { fill: rgb(90 60 20 / 0.07); }
+.hm-step { opacity: 0; animation-name: hm-step; animation-iteration-count: infinite; animation-timing-function: ease-out; }
+.hm-recent { opacity: 0.45; }
+@keyframes hm-step { 0% { opacity: 0; transform: scale(0.7); } 8% { opacity: 1; transform: scale(1); } 55% { opacity: 0.85; } 100% { opacity: 0; } }
+.hm-lit { animation: hm-glow 4s ease-in-out infinite; }
+@keyframes hm-glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.86; } }
+.hm-arcade .hm-lit { animation: hm-flicker 3.2s steps(1) infinite; }
+@keyframes hm-flicker { 0%, 100% { opacity: 1; } 47% { opacity: 1; } 48% { opacity: 0.7; } 49% { opacity: 1; } 83% { opacity: 0.85; } 84% { opacity: 1; } }
+.hm-bunker { animation: hm-crt 7s linear infinite; }
+@keyframes hm-crt { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.06); } 51% { filter: brightness(0.96); } }
+@media (prefers-reduced-motion: reduce) { .hm-step { animation: none; opacity: 0.8; } .hm-lit, .hm-bunker { animation: none; } }
+.hm-edit-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
+@media (max-width: 980px) { .hm-edit-grid { grid-template-columns: 1fr; } }
+.hm-editing { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 40%, transparent), var(--shadow-md); }
+.hm-side { gap: 12px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.hm-things { display: flex; flex-wrap: wrap; gap: 6px; }
+.hm-things .chip { min-height: 34px; padding: 4px 10px; font-size: 0.85rem; }
+.hm-picker summary { cursor: pointer; display: flex; gap: 8px; align-items: center; }
+.hm-picker-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; margin-top: 6px; }
+.hm-switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.hm-switch { display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; border: 2px solid transparent; color: var(--text); font: inherit; }
+.hm-switch.on { border-color: color-mix(in srgb, #ffc53d 70%, transparent); background: color-mix(in srgb, #ffc53d 14%, var(--surface)); }
+.hm-bulb { font-size: 1.8rem; }
+.wall-house { text-align: left; cursor: pointer; border: 0; color: inherit; font: inherit; grid-column: span 2; }
+.wall-house .hm { border-radius: 12px; max-height: 300px; }
+.hm-screen-map { flex: 1; min-height: 0; display: grid; place-items: center; }
+.hm-screen-map .hm { max-height: 100%; width: auto; max-width: 100%; height: 100%; }
+.hm-screen-arcade { background: #07041a; color: #2be8ff; }
+.hm-screen-bunker { background: #041004; color: #7dffaa; }
+.hm-screen-arcade .draw-title, .hm-screen-bunker .draw-title { font-family: 'Courier New', ui-monospace, monospace; text-transform: uppercase; letter-spacing: 2px; }
+.hm-note { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--surface); color: var(--text); padding: 12px 22px; border-radius: 999px; font-weight: 800; box-shadow: var(--shadow-lg); }
+.hm-screen-arcade .btn.ghost, .hm-screen-bunker .btn.ghost { color: inherit; border-color: currentColor; background: transparent; }
+.hm-screen-arcade .btn.ghost.on, .hm-screen-bunker .btn.ghost.on { background: currentColor; }
+.hm-screen-arcade .btn.ghost.on { color: #2be8ff; } .hm-screen-arcade .btn.ghost.on, .hm-screen-bunker .btn.ghost.on { -webkit-text-fill-color: #041004; }

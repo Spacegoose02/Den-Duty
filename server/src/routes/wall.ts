@@ -24,6 +24,7 @@ import { wallLists } from './lists.ts';
 import { syncRequests } from './ninja.ts';
 import { framePhotos } from './photoframe.ts';
 import { homeDoodles } from './doodles.ts';
+import { houseMapSettings } from './housemap.ts';
 import { addDays } from '../../../shared/schedule.ts';
 
 export interface WallSettings {
@@ -159,6 +160,8 @@ export async function wallData(db: DatabaseSync, homeId: string) {
     lists: await syncRequests(db, homeId).then(() => wallLists(db, homeId)),
     // The family drawing board (when on): the newest drawings.
     doodles: settings.draw ? homeDoodles(db, homeId, 8) : [],
+    // The home map (when it's on the wall and has a floor): the wall loads the drawing and live lights itself.
+    houseMap: houseMapSettings(db, homeId).wall && !!db.prepare('SELECT 1 FROM house_floors WHERE home_id = ?').get(homeId),
   };
 }
 

@@ -5,6 +5,13 @@ import type { Lang } from './languages.ts';
 type Dict = Record<string, string>;
 
 const ES: Dict = {
+  // home map
+  '🏠 House': '🏠 Casa',
+  '🏠 Our house': '🏠 Nuestra casa',
+  'Tap a room to switch its lights': 'Toca un cuarto para prender o apagar la luz',
+  '💡 {room}: lights on': '💡 {room}: luces prendidas',
+  '🌙 {room}: lights off': '🌙 {room}: luces apagadas',
+  '{lit} lit · {moving} busy': '{lit} con luz · {moving} con gente',
   // board
   'Hi {name}!': '¡Hola, {name}!',
   '{n} chore left today': 'Te queda {n} tarea hoy',
@@ -243,6 +250,13 @@ const ES: Dict = {
 };
 
 const FR: Dict = {
+  // home map
+  '🏠 House': '🏠 Maison',
+  '🏠 Our house': '🏠 Notre maison',
+  'Tap a room to switch its lights': 'Touche une pièce pour allumer ou éteindre',
+  '💡 {room}: lights on': '💡 {room} : lumière allumée',
+  '🌙 {room}: lights off': '🌙 {room} : lumière éteinte',
+  '{lit} lit · {moving} busy': '{lit} allumées · {moving} occupées',
   'Hi {name}!': 'Salut {name} !',
   '{n} chore left today': 'Il te reste {n} tâche aujourd’hui',
   '{n} chores left today': 'Il te reste {n} tâches aujourd’hui',

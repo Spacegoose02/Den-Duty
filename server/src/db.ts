@@ -1460,6 +1460,37 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX doodles_home ON doodles(home_id, created_at);
   `,
+  // The home map: a drawing of the house, floor by floor, with rooms tied to Home Assistant lights and motion sensors.
+  // A floor can have a picture (a floor-plan photo or sketch, kept in the data folder under housemap/<home>/); rooms
+  // are shapes on a 1000-wide canvas. Home Assistant's address and a long-lived token are saved per home (sealed).
+  `
+  ALTER TABLE homes ADD COLUMN hass_url TEXT;
+  ALTER TABLE homes ADD COLUMN hass_token TEXT;
+  ALTER TABLE homes ADD COLUMN house_map TEXT;
+  CREATE TABLE house_floors (
+    id TEXT PRIMARY KEY,
+    home_id TEXT NOT NULL REFERENCES homes(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    image TEXT,
+    aspect REAL NOT NULL DEFAULT 0.7,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX house_floors_home ON house_floors(home_id, position);
+  CREATE TABLE house_rooms (
+    id TEXT PRIMARY KEY,
+    home_id TEXT NOT NULL REFERENCES homes(id) ON DELETE CASCADE,
+    floor_id TEXT NOT NULL REFERENCES house_floors(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'room',
+    shape TEXT NOT NULL,
+    things TEXT NOT NULL DEFAULT '[]',
+    lights TEXT NOT NULL DEFAULT '[]',
+    motion TEXT NOT NULL DEFAULT '[]',
+    position INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX house_rooms_floor ON house_rooms(floor_id, position);
+  `,
 ];
 
 export function openDb(dataDir: string): DatabaseSync {
