@@ -292,6 +292,33 @@ export function HouseMapPage() {
       await reload(); setFloorId(f.id); setEditing(true);
     } catch (e) { toast((e as Error).message); }
   };
+  const importMap = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      let body: { floors?: unknown };
+      try { body = JSON.parse(await file.text()); } catch { toast("That file isn't a home map"); return; }
+      const replace = floors.length > 0 && confirm('Replace the floors you have now with the ones in this file? (Cancel adds them as new floors.)');
+      try {
+        const res = await api<{ floors: HouseFloor[] }>(`${base}/house/import`, { method: 'POST', body: { ...body, replace } });
+        await reload(); setFloorId(null); toast(`Map loaded: ${res.floors.length} floor${res.floors.length === 1 ? '' : 's'}. Tap ✏️ Edit to pick each room's lights.`);
+      } catch (e) { toast((e as Error).message); }
+    };
+    input.click();
+  };
+  const exportMap = async () => {
+    try {
+      const data = await api(`${base}/house/export`);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      a.download = 'home-map.json';
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) { toast((e as Error).message); }
+  };
   const tap = async (r: HouseRoom) => {
     if (!r.lights.length) { toast(`${r.name} has no lights on the map yet. Tap ✏️ Edit to add some.`); return; }
     try { const on = await toggle(r); toast(`${r.name}: lights ${on ? 'on' : 'off'}`); } catch (e) { toast((e as Error).message); }
@@ -308,6 +335,8 @@ export function HouseMapPage() {
               <button key={s.id} type="button" className={style === s.id ? 'on' : ''} aria-pressed={style === s.id} title={s.about} onClick={() => void setStyle(s.id)}>{s.label}</button>
             ))}
           </div>
+          {!editing && <button type="button" className="ghost" onClick={importMap} title="Load a home map file">⬆️ Import</button>}
+          {floor && !editing && <button type="button" className="ghost" onClick={() => void exportMap()} title="Save this map as a file">⬇️ Export</button>}
           {floor && !editing && <button type="button" className="ghost" onClick={() => setEditing(true)}>✏️ Edit</button>}
         </div>
       </div>
@@ -342,7 +371,10 @@ export function HouseMapPage() {
             Add a floor, then snap a photo of its floor plan (a listing plan or a sketch on paper). Claude can trace it into rooms, or you can start from a simple plan and drag it into shape.
             Then pick each room's lights and motion sensors from Home Assistant: lit rooms glow, and footprints walk through rooms where someone is moving.
           </p>
-          <button type="button" onClick={() => void addFloor()}>➕ Add the first floor</button>
+          <div className="row">
+            <button type="button" onClick={() => void addFloor()}>➕ Add the first floor</button>
+            <button type="button" className="ghost" onClick={importMap}>⬆️ Import a map file</button>
+          </div>
         </div>
       )}
 
