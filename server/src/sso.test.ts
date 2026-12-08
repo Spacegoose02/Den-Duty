@@ -31,6 +31,11 @@ test('trusted proxy addresses: private ranges, single IPs and CIDRs', () => {
   assert.ok(trustedPeer('::ffff:172.18.0.4', ['private']), 'Docker networks count as private');
   assert.ok(!trustedPeer('203.0.113.9', ['private']));
   assert.ok(trustedPeer('198.51.100.77', ['198.51.100.0/24']));
+  // The default when FORWARD_AUTH_TRUSTED isn't set: this machine and Docker networks, not the rest of the LAN.
+  assert.ok(trustedPeer('127.0.0.1', ['loopback', 'docker']));
+  assert.ok(trustedPeer('::ffff:172.18.0.4', ['loopback', 'docker']));
+  assert.ok(!trustedPeer('192.168.1.50', ['loopback', 'docker']), 'a phone on the Wi-Fi cannot send the header');
+  assert.ok(!trustedPeer('10.0.0.8', ['loopback', 'docker']));
   assert.ok(!trustedPeer('198.51.101.1', ['198.51.100.0/24']));
   assert.ok(trustedPeer('203.0.113.9', ['203.0.113.9']));
   assert.ok(!trustedPeer(undefined, ['private']));

@@ -153,6 +153,12 @@ export function limitAuth(req: FastifyRequest, kind: string, account?: string | 
 
 // ---------- network ----------
 
+/** True for this machine itself. */
+export function isLoopback(addr: string | undefined): boolean {
+  const v = (addr ?? '').replace(/^::ffff:/, '');
+  return v === '::1' || v.startsWith('127.');
+}
+
 /** True for loopback and private-network addresses (the people in your house). */
 export function isPrivateAddress(ip: string): boolean {
   const v = ip.replace(/^::ffff:/, '');

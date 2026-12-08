@@ -210,6 +210,7 @@ export function AdminSignIn() {
           <button key={v} className={`chip${s.localLogin === v ? ' on' : ''}`} onClick={() => save({ localLogin: v })}>{l}</button>
         ))}
       </div>
+      <p className="small muted" style={{ margin: 0 }}>Anyone on your Wi-Fi can type a name, kids included, so quick sign-in never opens a server admin's account. Turn it off once every parent has a password, passkey or single sign-on.</p>
       <p className="small muted" style={{ margin: 0 }}>Public address: {s.publicUrl}. Google sign-in is {s.google ? 'on' : 'off'}.</p>
     </div>
   );
