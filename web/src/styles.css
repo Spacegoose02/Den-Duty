@@ -1184,3 +1184,20 @@ button.link { background: none; border: none; padding: 0; min-height: 0; color: 
 .hm-screen-arcade .btn.ghost, .hm-screen-bunker .btn.ghost { color: inherit; border-color: currentColor; background: transparent; }
 .hm-screen-arcade .btn.ghost.on, .hm-screen-bunker .btn.ghost.on { background: currentColor; }
 .hm-screen-arcade .btn.ghost.on { color: #2be8ff; } .hm-screen-arcade .btn.ghost.on, .hm-screen-bunker .btn.ghost.on { -webkit-text-fill-color: #041004; }
+
+/* ---------- the app's own confirm / prompt boxes (components/Dialogs.tsx) ---------- */
+.ask-box p { margin: 0; }
+.ask-box .ask-message { font-size: 1.1rem; font-weight: 700; line-height: 1.4; }
+.ask-box .ask-more { color: var(--muted); white-space: pre-wrap; }
+.ask-box input, .ask-box textarea { width: 100%; }
+button.primary.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; box-shadow: 0 3px 0 color-mix(in srgb, var(--danger) 70%, #000); }
+
+/* ---------- crash card, page loading and the phone's "More" sheet ---------- */
+.crash-card { align-items: center; text-align: center; max-width: 480px; margin: 40px auto; }
+.page-loading { display: flex; justify-content: center; padding: 64px 0; opacity: 0.7; }
+.more-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.more-grid .nav-link { min-height: 72px; }
+.bottom-bar button.nav-link { border: none; box-shadow: none; font: inherit; font-size: 0.78rem; font-weight: 700; }
+.bottom-bar button.nav-link:not(.active) { background: none; color: var(--muted); }
+.ask-back { z-index: 60; }
+.ask-box { width: min(440px, 100%); }

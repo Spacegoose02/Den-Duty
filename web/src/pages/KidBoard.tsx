@@ -1,3 +1,4 @@
+import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, type AgendaItem, type Board, type KidTherapyGoal, type LedgerEntry, type Poll } from '../api.ts';
@@ -237,14 +238,14 @@ function BoardView({ memberId, asParent, onExit }: { memberId: string; asParent:
         </div>
       )}
 
-      {!asParent && trades && <KidTrades memberId={memberId} trades={trades.trades} mode={trades.mode} onChange={() => { void reloadTrades(); void reload(); }} />}
+      {!asParent && trades && <ErrorBoundary quiet label="KidTrades"><KidTrades memberId={memberId} trades={trades.trades} mode={trades.mode} onChange={() => { void reloadTrades(); void reload(); }} /></ErrorBoundary>}
       {trading && <TradeForm item={trading} onClose={() => setTrading(null)} onDone={() => { setTrading(null); void reloadTrades(); }} />}
 
-      <KidHoliday memberId={memberId} simple={kid.pictureMode} readAloud={readAloud} asParent={asParent} />
+      <ErrorBoundary quiet label="KidHoliday"><KidHoliday memberId={memberId} simple={kid.pictureMode} readAloud={readAloud} asParent={asParent} /></ErrorBoundary>
 
-      <KidMeetingNote memberId={memberId} color={kid.color} />
+      <ErrorBoundary quiet label="KidMeetingNote"><KidMeetingNote memberId={memberId} color={kid.color} /></ErrorBoundary>
 
-      <KidFeelings memberId={memberId} kidName={kid.name} asParent={asParent} readAloud={readAloud} picture={kid.pictureMode} />
+      <ErrorBoundary quiet label="KidFeelings"><KidFeelings memberId={memberId} kidName={kid.name} asParent={asParent} readAloud={readAloud} picture={kid.pictureMode} /></ErrorBoundary>
 
       {(board.timeouts.length > 0 || (asParent && !kid.pagesOff.includes('timeout'))) && (
         <section className="card stack pg-timeout">
@@ -256,7 +257,7 @@ function BoardView({ memberId, asParent, onExit }: { memberId: string; asParent:
           {!board.timeouts.length && <p className="small muted" style={{ margin: 0 }}>{t('None right now.')}</p>}
         </section>
       )}
-      {!kid.pagesOff.includes('helpdesk') && <KidHelpdesk memberId={memberId} kidName={kid.name} picture={kid.pictureMode} asParent={asParent} />}
+      {!kid.pagesOff.includes('helpdesk') && <ErrorBoundary quiet label="KidHelpdesk"><KidHelpdesk memberId={memberId} kidName={kid.name} picture={kid.pictureMode} asParent={asParent} /></ErrorBoundary>}
 
       {newTimeout && <TimeoutForm kidId={memberId} kidName={kid.name} onClose={() => setNewTimeout(false)} onDone={() => { setNewTimeout(false); void reload(); }} />}
 
@@ -314,19 +315,19 @@ function BoardView({ memberId, asParent, onExit }: { memberId: string; asParent:
         </div>
       </section>
 
-      {!kid.pagesOff.includes('school') && <KidSchool memberId={memberId} kidName={kid.name} color={kid.color} asParent={asParent} readAloud={readAloud} />}
+      {!kid.pagesOff.includes('school') && <ErrorBoundary quiet label="KidSchool"><KidSchool memberId={memberId} kidName={kid.name} color={kid.color} asParent={asParent} readAloud={readAloud} /></ErrorBoundary>}
 
-      {!kid.pagesOff.includes('learning') && <KidLearning memberId={memberId} kidName={kid.name} color={kid.color} asParent={asParent} readAloud={readAloud} />}
+      {!kid.pagesOff.includes('learning') && <ErrorBoundary quiet label="KidLearning"><KidLearning memberId={memberId} kidName={kid.name} color={kid.color} asParent={asParent} readAloud={readAloud} /></ErrorBoundary>}
 
-      {!kid.pagesOff.includes('math') && <KidMath memberId={memberId} kidName={kid.name} color={kid.color} asParent={asParent} readAloud={readAloud} />}
+      {!kid.pagesOff.includes('math') && <ErrorBoundary quiet label="KidMath"><KidMath memberId={memberId} kidName={kid.name} color={kid.color} asParent={asParent} readAloud={readAloud} /></ErrorBoundary>}
 
-      <KidHabits memberId={memberId} kidName={kid.name} color={kid.color} asParent={asParent} readAloud={readAloud} />
+      <ErrorBoundary quiet label="KidHabits"><KidHabits memberId={memberId} kidName={kid.name} color={kid.color} asParent={asParent} readAloud={readAloud} /></ErrorBoundary>
 
-      <KidScreenTime memberId={memberId} asParent={asParent} readAloud={readAloud} onChange={() => void reload()} />
+      <ErrorBoundary quiet label="KidScreenTime"><KidScreenTime memberId={memberId} asParent={asParent} readAloud={readAloud} onChange={() => void reload()} /></ErrorBoundary>
 
-      {!asParent && <KidLists memberId={memberId} />}
+      {!asParent && <ErrorBoundary quiet label="KidLists"><KidLists memberId={memberId} /></ErrorBoundary>}
 
-      <KidDen memberId={memberId} avatar={kid.avatar} color={kid.color} asParent={asParent} readAloud={readAloud} onChange={() => void reload()} />
+      <ErrorBoundary quiet label="KidDen"><KidDen memberId={memberId} avatar={kid.avatar} color={kid.color} asParent={asParent} readAloud={readAloud} onChange={() => void reload()} /></ErrorBoundary>
 
       {board.surprise?.state === 'waiting' && (
         <section className="card pg-chores surprise-card">
@@ -407,13 +408,13 @@ function BoardView({ memberId, asParent, onExit }: { memberId: string; asParent:
         </section>
       </div>
 
-      {board.money && <KidJars money={board.money} color={kid.color} readAloud={readAloud} />}
+      {board.money && <ErrorBoundary quiet label="KidJars"><KidJars money={board.money} color={kid.color} readAloud={readAloud} /></ErrorBoundary>}
 
-      <KidWeatherCard simple={kid.pictureMode} readAloud={readAloud} color={kid.color} />
+      <ErrorBoundary quiet label="KidWeatherCard"><KidWeatherCard simple={kid.pictureMode} readAloud={readAloud} color={kid.color} /></ErrorBoundary>
 
-      <KidSportsCards memberId={memberId} simple={kid.pictureMode} readAloud={readAloud} color={kid.color} />
+      <ErrorBoundary quiet label="KidSportsCards"><KidSportsCards memberId={memberId} simple={kid.pictureMode} readAloud={readAloud} color={kid.color} /></ErrorBoundary>
 
-      {board.meds.length > 0 && !asParent && <KidMedicine meds={board.meds} color={kid.color} onChange={() => void reload()} />}
+      {board.meds.length > 0 && !asParent && <ErrorBoundary quiet label="KidMedicine"><KidMedicine meds={board.meds} color={kid.color} onChange={() => void reload()} /></ErrorBoundary>}
       {practicing && <PracticeMode goal={practicing} color={kid.color} onClose={() => setPracticing(null)} onDone={() => { setPracticing(null); void reload(); }} />}
 
       {board.therapy && (board.therapy.goals.length > 0 || board.therapy.upcoming.length > 0) && (
@@ -442,10 +443,10 @@ function BoardView({ memberId, asParent, onExit }: { memberId: string; asParent:
         </section>
       )}
 
-      <KidTeamGoals />
+      <ErrorBoundary quiet label="KidTeamGoals"><KidTeamGoals /></ErrorBoundary>
 
       <LootdenPlay kidId={kid.id} />
-      <KidShop kid={kid} asParent={asParent} onBought={() => void reload()} />
+      <ErrorBoundary quiet label="KidShop"><KidShop kid={kid} asParent={asParent} onBought={() => void reload()} /></ErrorBoundary>
 
       {(openPolls.length > 0 || decided.length > 0) && (
         <section className="card stack pg-goals">

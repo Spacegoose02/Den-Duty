@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 // Family events on the calendar: the add/edit form, "snap a flyer" (AI reads the dates, a parent checks them),
 // and linking Google, Outlook and iCloud/CalDAV calendars for two-way sync (Settings).
 import { useEffect, useState } from 'react';
@@ -47,7 +48,7 @@ export function EventForm({ event, date, onClose, onSaved }: { event?: FamilyEve
     } catch (e) { toast((e as Error).message); }
   };
   const remove = async () => {
-    if (!event || !confirm(`Delete ${event.title}?`)) return;
+    if (!event || !await askConfirm(`Delete ${event.title}?`)) return;
     try { await api(`${base}/events/${event.id}`, { method: 'DELETE' }); onSaved(); } catch (e) { toast((e as Error).message); }
   };
   if (readOnly) return (
@@ -209,7 +210,7 @@ function AccountRow({ a, onChange }: { a: Account; onChange: () => void }) {
       <div className="row">
         <strong style={{ flex: 1 }}>{KIND_LABEL[a.kind]}{a.calendarName ? `: ${a.calendarName}` : ''}{a.username ? <span className="small muted"> ({a.username})</span> : null}</strong>
         {a.calendarId && <button disabled={busy} onClick={() => void run(() => api(`${base}/calendar-sync/${a.id}/sync`, { body: {} }), 'Synced')}>🔄 Sync now</button>}
-        <button className="ghost danger" disabled={busy} onClick={() => { if (confirm('Unlink this calendar? Events from it leave the family calendar.')) void run(() => api(`${base}/calendar-sync/${a.id}`, { method: 'DELETE' })); }}>Unlink</button>
+        <button className="ghost danger" disabled={busy} onClick={async () => { if (await askConfirm('Unlink this calendar? Events from it leave the family calendar.')) void run(() => api(`${base}/calendar-sync/${a.id}`, { method: 'DELETE' })); }}>Unlink</button>
       </div>
       {!a.calendarId ? (
         <label className="field">Which calendar?

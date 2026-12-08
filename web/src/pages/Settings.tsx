@@ -1,3 +1,4 @@
+import { askConfirm, askText } from '../components/Dialogs.tsx';
 import { CalendarSyncCard } from '../components/Events.tsx';
 import { HolidaySettingsCard } from '../components/Holiday.tsx';
 import { ScreenTimeCard } from '../components/ScreenTime.tsx';
@@ -77,7 +78,7 @@ function FamilyTablets() {
       </div>
       {!who?.device && (
         <button style={{ alignSelf: 'flex-start' }} onClick={async () => {
-          if (!confirm('Turn this device into the family tablet? You will be signed out here, and it will show the kids\' screen.')) return;
+          if (!await askConfirm('Turn this device into the family tablet? You will be signed out here, and it will show the kids\' screen.')) return;
           await api(`${base}/devices`, { body: { name: 'Family tablet' } });
           await api('/api/auth/logout', { body: {} });
           location.href = '/';
@@ -87,7 +88,7 @@ function FamilyTablets() {
         <div key={d.id} className="row">
           <span style={{ flex: 1 }}>📟 {d.name} {d.current && <span className="pill ok">this device</span>} <span className="small muted">{d.lastSeenAt ? `last used ${d.lastSeenAt}` : 'never used'}</span></span>
           <button className="ghost danger" onClick={async () => {
-            if (!confirm(`Unpair ${d.name}? Kids on it get signed out.`)) return;
+            if (!await askConfirm(`Unpair ${d.name}? Kids on it get signed out.`)) return;
             await api(`${base}/devices/${d.id}`, { method: 'DELETE' });
             toast('Tablet unpaired');
             await Promise.all([reload(), refresh()]);
@@ -197,7 +198,7 @@ function DangerZoneCard() {
     <div className="card stack" id="danger">
       <CardHead title="⚠️ Danger zone" hint="Deleting the home removes every kid, chore and point, forever." />
       <button className="danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
-        if (prompt(`This deletes the home with every kid, chore and point, forever. Type the home name to confirm: ${home.name}`) !== home.name) return;
+        if (await askText(`This deletes the home with every kid, chore and point, forever. Type the home name to confirm: ${home.name}`, { ok: 'Delete', danger: true, placeholder: home.name }) !== home.name) return;
         await api(base, { method: 'DELETE' });
         await refresh();
       }}>Delete home</button>
@@ -266,7 +267,7 @@ function ParentsCard() {
             {p.userId !== me.id && <AccessControls p={p} />}
             <button className="ghost danger" onClick={async () => {
               const self = p.userId === me.id;
-              if (!confirm(self ? 'Leave this home?' : `Remove ${p.name}?`)) return;
+              if (!await askConfirm(self ? 'Leave this home?' : `Remove ${p.name}?`)) return;
               try { await api(`${base}/parents/${p.id}`, { method: 'DELETE' }); } catch (err) { toast((err as Error).message); return; }
               if (self) await refresh(); else await refreshHome();
             }}>{p.userId === me.id ? 'Leave' : 'Remove'}</button>
@@ -395,7 +396,7 @@ function Admin() {
                   <span className="row" style={{ gap: 4 }}>
                     {ssoName && <AdminSsoLink user={u} provider={ssoName} onChange={() => void reload()} />}
                     {u.id !== me.id && <AdminUserActions user={u} onChange={() => void reload()} />}
-                    {u.id !== me.id && <button className="ghost danger" onClick={async () => { if (confirm(`Delete ${u.name}'s account?`)) { await api(`/api/admin/users/${u.id}`, { method: 'DELETE' }); await reload(); toast('Deleted'); } }}>Delete</button>}
+                    {u.id !== me.id && <button className="ghost danger" onClick={async () => { if (await askConfirm(`Delete ${u.name}'s account?`)) { await api(`/api/admin/users/${u.id}`, { method: 'DELETE' }); await reload(); toast('Deleted'); } }}>Delete</button>}
                   </span>
                 </td>
               </tr>
@@ -930,7 +931,7 @@ export function Settings() {
         <h2 style={{ margin: 0 }}>🧡 You're a caregiver in {home.name}</h2>
         <p className="small muted" style={{ margin: 0 }}>You can check off and approve chores, answer the Helpdesk, run time-outs, give quick rewards and use the lists. A parent looks after the rest.</p>
         <div className="row"><button className="ghost danger" onClick={async () => {
-          if (!confirm(`Leave ${home.name}?`)) return;
+          if (!await askConfirm(`Leave ${home.name}?`)) return;
           try { await api(`${base}/parents/me`, { method: 'DELETE' }); } catch (e) { toast((e as Error).message); return; }
           await refresh();
         }}>Leave this home</button></div>

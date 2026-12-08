@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 import { useEffect, useState } from 'react';
 import { api, type Timeout } from '../api.ts';
 import { useApp } from '../state.tsx';
@@ -96,7 +97,7 @@ export function TimeoutCard({ t, asParent, balance, kidName, onChange }: {
         <div className="row">
           <span className="spacer" />
           <button className="ghost" disabled={busy} onClick={() => setExtending(!extending)}>＋ Add time</button>
-          <button className="ghost" disabled={busy} onClick={() => { if (confirm(`End “${t.what}” now?`)) void run(() => api(`${base}/timeouts/${t.id}`, { method: 'PATCH', body: { end: true } }), 'Time-out ended'); }}>End now</button>
+          <button className="ghost" disabled={busy} onClick={async () => { if (await askConfirm(`End “${t.what}” now?`)) void run(() => api(`${base}/timeouts/${t.id}`, { method: 'PATCH', body: { end: true } }), 'Time-out ended'); }}>End now</button>
         </div>
       )}
       {asParent && extending && (

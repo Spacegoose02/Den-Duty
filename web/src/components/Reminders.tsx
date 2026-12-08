@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Reminder } from '../api.ts';
@@ -75,7 +76,7 @@ export function ReminderForm({ initial, onClose, onDone }: { initial?: Reminder;
         <textarea placeholder="Notes (optional), e.g. phone number" value={d.notes} onChange={(e) => set({ notes: e.target.value })} style={{ minHeight: 60 }} />
         <div className="row">
           {initial && <button type="button" className="ghost danger" onClick={async () => {
-            if (!confirm('Delete this reminder?')) return;
+            if (!await askConfirm('Delete this reminder?')) return;
             try { await api(`${base}/reminders/${initial.id}`, { method: 'DELETE' }); toast('Reminder deleted'); onDone(); } catch (e) { toast((e as Error).message); }
           }}>Delete</button>}
           <span className="spacer" />

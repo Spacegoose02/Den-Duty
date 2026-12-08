@@ -144,7 +144,13 @@ export async function buildApp(db: DatabaseSync, opts: { logger?: boolean; serve
 
   const hasWeb = opts.serveWeb !== false && fs.existsSync(path.join(config.webDist, 'index.html'));
   if (hasWeb) {
-    await app.register(fastifyStatic, { root: config.webDist, prefix: '/', wildcard: false });
+    await app.register(fastifyStatic, {
+      root: config.webDist, prefix: '/', wildcard: false,
+      // The build saves .br and .gz copies (web/scripts/compress.mjs): send those to browsers that take them.
+      preCompressed: true,
+      cacheControl: false,
+      setHeaders: (reply, file) => reply.header('cache-control', webCacheControl(file)),
+    });
   }
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/') || req.method !== 'GET' || !hasWeb) {
@@ -155,4 +161,15 @@ export async function buildApp(db: DatabaseSync, opts: { logger?: boolean; serve
   });
 
   return app;
+}
+
+/**
+ * Built files under /assets have a hash in their name, so a browser can keep them for a year. The app shell and the
+ * service worker must always be checked, or a tablet could stay on an old version.
+ */
+export function webCacheControl(file: string): string {
+  const f = file.replace(/\\/g, '/');
+  if (/\/assets\//.test(f)) return 'public, max-age=31536000, immutable';
+  if (/(^|\/)(index\.html|sw\.js|manifest\.webmanifest)(\.br|\.gz)?$/.test(f)) return 'no-cache';
+  return 'public, max-age=86400';
 }

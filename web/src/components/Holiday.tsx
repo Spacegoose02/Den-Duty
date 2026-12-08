@@ -1,9 +1,10 @@
+import { askText } from './Dialogs.tsx';
 // Holiday mode on the boards, the family wall, the parent home and Settings: a countdown with snow, the elf of the day
 // and their small kind task, the nice meter and elf log, Santa's sleigh tracker and the North Pole cams. The ideas, the
 // elves, the news and the route come from Nordpol Card by DKAnord (MIT); see shared/holiday.ts.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api.ts';
-import { useApp, useLoad } from '../state.tsx';
+import { useApp, useLoad, useLive } from '../state.tsx';
 import { Modal } from './Bits.tsx';
 import { RaccoonAvatar } from './Raccoon.tsx';
 import { SpeakButton } from './Speak.tsx';
@@ -593,6 +594,7 @@ export function WallNice({ nice }: { nice: { score: number; level: number; onNau
 export function HolidayReviewCard() {
   const { base, toast, home } = useApp();
   const [items, reload] = useLoad<(ElfTask & { kid: { name: string; avatar: string; color: string } })[]>(`${base}/holiday/waiting`);
+  useLive(reload);
   if (!items?.length) return null;
   const act = async (e: ElfTask, ok: boolean) => {
     try {
@@ -600,7 +602,7 @@ export function HolidayReviewCard() {
         const r = await api<{ paid: number }>(`${base}/holiday/elf/${e.id}/approve`, { body: {} });
         toast(`🧝 ${e.task}: approved${r.paid ? `, +${r.paid} ${home?.pointsIcon ?? ''}` : ''}`);
       } else {
-        const note = prompt('A kind note for the kid (optional)', 'Let me see it first!');
+        const note = await askText('A kind note for the kid (optional)', { value: 'Let me see it first!', multiline: true, ok: 'Send back' });
         if (note === null) return;
         await api(`${base}/holiday/elf/${e.id}/reject`, { body: { note } });
       }

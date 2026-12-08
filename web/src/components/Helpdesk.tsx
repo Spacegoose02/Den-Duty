@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 import { useState, type ReactNode } from 'react';
 import { api, type HelpRequest, type HomeHelpRequest } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
@@ -126,7 +127,7 @@ export function KidHelpdesk({ memberId, kidName, picture, asParent }: { memberId
             {history.map((r) => <HelpRow key={r.id} r={r}>{asParent && !DONE_ELSEWHERE.has(r.status) && <button className="ghost" onClick={() => setClosing(r)}>Close</button>}</HelpRow>)}
             {asParent && history.some((r) => DONE_ELSEWHERE.has(r.status)) && (
               <button className="ghost danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
-                if (!confirm(`Clear ${kidName}'s closed requests?`)) return;
+                if (!await askConfirm(`Clear ${kidName}'s closed requests?`)) return;
                 try { const r = await api<{ cleared: number }>(`${base}/kids/${memberId}/helpdesk/closed`, { method: 'DELETE' }); toast(`Cleared ${r.cleared}`); await reload(); } catch (e) { toast((e as Error).message); }
               }}>🧹 Clear closed</button>
             )}

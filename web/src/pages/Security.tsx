@@ -1,3 +1,4 @@
+import { askConfirm, askText, tell } from '../components/Dialogs.tsx';
 import { useState } from 'react';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import { api } from '../api.ts';
@@ -100,7 +101,7 @@ export function SecurityCard() {
               <span className="pill ok">Linked</span>
               <span className="small muted" style={{ flex: 1 }}>You can sign in with {info.oidcProvider}.</span>
               <button className="ghost danger" onClick={() => run(async () => {
-                if (!confirm(`Unlink ${info.oidcProvider}? You'll sign in with your password or a passkey instead.`)) return;
+                if (!await askConfirm(`Unlink ${info.oidcProvider}? You'll sign in with your password or a passkey instead.`)) return;
                 await api('/api/auth/oidc/unlink', { body: proof() });
                 setLinkResult(null);
                 toast('Unlinked');
@@ -163,7 +164,7 @@ export function SecurityCard() {
         <button style={{ alignSelf: 'flex-start' }} onClick={() => run(async () => {
           const options = await api<Parameters<typeof startRegistration>[0]['optionsJSON']>('/api/auth/passkey/register-options', { body: proof() });
           const response = await startRegistration({ optionsJSON: options });
-          const name = prompt('Name this passkey', deviceName(navigator.userAgent)) ?? 'Passkey';
+          const name = await askText('Name this passkey', deviceName(navigator.userAgent)) ?? 'Passkey';
           await api('/api/auth/passkey/register', { body: { response, name } });
           toast('Passkey added');
           await reload();
@@ -219,7 +220,7 @@ export function AdminUserActions({ user, onChange }: { user: { id: string; name:
   const { toast } = useApp();
   const act = async (body: object, msg: string) => {
     const r = await api<{ username?: string; tempPassword?: string }>(`/api/admin/users/${user.id}/security`, { body });
-    if (r.tempPassword) alert(`Give ${user.name} these to sign in, then have them change the password in Settings:\n\nUsername: ${r.username}\nPassword: ${r.tempPassword}`);
+    if (r.tempPassword) await tell(`Give ${user.name} these to sign in, then have them change the password in Settings:\n\nUsername: ${r.username}\nPassword: ${r.tempPassword}`);
     else toast(msg);
     onChange();
   };
@@ -244,11 +245,11 @@ export function AdminSsoLink({ user, provider, onChange }: { user: { id: string;
     onChange();
   };
   if (user.has_oidc) {
-    return <button className="ghost" onClick={() => { if (confirm(`Unlink ${user.name}'s ${provider} account?`)) void act({ oidcUnlink: true }, 'Unlinked'); }}>Unlink {provider}</button>;
+    return <button className="ghost" onClick={async () => { if (await askConfirm(`Unlink ${user.name}'s ${provider} account?`)) void act({ oidcUnlink: true }, 'Unlinked'); }}>Unlink {provider}</button>;
   }
   return (
-    <button className="ghost" onClick={() => {
-      const hint = prompt(`${user.name}'s email or username at ${provider}. Their next ${provider} sign-in with it opens this account. Leave empty to cancel a pending link.`, user.oidc_link_hint ?? '');
+    <button className="ghost" onClick={async () => {
+      const hint = await askText(`${user.name}'s email or username at ${provider}. Their next ${provider} sign-in with it opens this account. Leave empty to cancel a pending link.`, user.oidc_link_hint ?? '');
       if (hint == null) return;
       void act({ oidcLinkHint: hint }, hint.trim() ? `Will link on ${user.name}'s next ${provider} sign-in` : 'Link cancelled');
     }}>Link {provider}</button>

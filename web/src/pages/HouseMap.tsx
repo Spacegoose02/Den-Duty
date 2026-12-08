@@ -1,3 +1,4 @@
+import { askConfirm, askText } from '../components/Dialogs.tsx';
 // The home map page (parents): the house drawn floor by floor with live lights and footprints from Home Assistant,
 // a tap to switch a room's lights, and an editor to draw the rooms over a floor-plan picture.
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
@@ -142,7 +143,7 @@ function FloorEditor({ floor, style, entities, onDone, onFloor }: {
     } catch (e) { toast((e as Error).message); } finally { setBusy(null); }
   };
   const trace = async () => {
-    if (rooms.length && !confirm('Replace the rooms on this floor with Claude\'s tracing? Nothing is saved until you tap Save.')) return;
+    if (rooms.length && !await askConfirm('Replace the rooms on this floor with Claude\'s tracing? Nothing is saved until you tap Save.')) return;
     setBusy('trace');
     try {
       const res = await api<{ rooms: Omit<HouseRoom, 'id'>[] }>(`${base}/house/floors/${floor.id}/trace`, { method: 'POST', body: {} });
@@ -162,7 +163,7 @@ function FloorEditor({ floor, style, entities, onDone, onFloor }: {
           {!rooms.length && <button type="button" className="ghost" onClick={() => { const rs = starterRooms(H); setRooms(rs); setSel(rs[0].id); setDirty(true); }}>🧱 Start from a simple plan</button>}
           <button type="button" className="ghost" onClick={addRoom}>➕ Room</button>
           <span style={{ flex: 1 }} />
-          <button type="button" className="ghost" onClick={() => { if (!dirty || confirm('Leave without saving?')) onDone(false); }}>Cancel</button>
+          <button type="button" className="ghost" onClick={async () => { if (!dirty || await askConfirm('Leave without saving?')) onDone(false); }}>Cancel</button>
           <button type="button" onClick={() => void save()} disabled={!!busy || !dirty}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
         </div>
         <p className="small muted" style={{ margin: 0 }}>
@@ -285,7 +286,7 @@ export function HouseMapPage() {
   const style = data.settings.style;
   const setStyle = async (s: MapStyle) => { await api(`${base}/house/settings`, { method: 'PUT', body: { style: s } }); await reload(); };
   const addFloor = async () => {
-    const name = prompt('Name this floor', floors.length ? (floors.length === 1 ? 'Upstairs' : `Floor ${floors.length + 1}`) : 'Main floor');
+    const name = await askText('Name this floor', floors.length ? (floors.length === 1 ? 'Upstairs' : `Floor ${floors.length + 1}`) : 'Main floor');
     if (name === null) return;
     try {
       const f = await api<HouseFloor>(`${base}/house/floors`, { method: 'POST', body: { name } });
@@ -301,7 +302,7 @@ export function HouseMapPage() {
       if (!file) return;
       let body: { floors?: unknown };
       try { body = JSON.parse(await file.text()); } catch { toast("That file isn't a home map"); return; }
-      const replace = floors.length > 0 && confirm('Replace the floors you have now with the ones in this file? (Cancel adds them as new floors.)');
+      const replace = floors.length > 0 && await askConfirm('Replace the floors you have now with the ones in this file?', { ok: 'Replace them', cancel: 'Add as new floors', danger: true });
       try {
         const res = await api<{ floors: HouseFloor[] }>(`${base}/house/import`, { method: 'POST', body: { ...body, replace } });
         await reload(); setFloorId(null); toast(`Map loaded: ${res.floors.length} floor${res.floors.length === 1 ? '' : 's'}. Tap ✏️ Edit to pick each room's lights.`);
@@ -353,11 +354,11 @@ export function HouseMapPage() {
         {floor && editing && (
           <>
             <button type="button" className="chip" onClick={async () => {
-              const name = prompt('Rename this floor', floor.name);
+              const name = await askText('Rename this floor', floor.name);
               if (name) { await api(`${base}/house/floors/${floor.id}`, { method: 'PATCH', body: { name } }); await reload(); }
             }}>✏️ Rename floor</button>
             <button type="button" className="chip danger" onClick={async () => {
-              if (!confirm(`Delete ${floor.name} and its rooms?`)) return;
+              if (!await askConfirm(`Delete ${floor.name} and its rooms?`)) return;
               await api(`${base}/house/floors/${floor.id}`, { method: 'DELETE' }); setEditing(false); setFloorId(null); await reload();
             }}>🗑️ Delete floor</button>
           </>

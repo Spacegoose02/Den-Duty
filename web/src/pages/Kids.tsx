@@ -1,3 +1,4 @@
+import { askConfirm, askText } from '../components/Dialogs.tsx';
 import { TwoHomesCard } from '../components/Caregivers.tsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -206,11 +207,11 @@ function KidCard({ kid, onChange }: { kid: Kid; onChange: () => Promise<void> })
             <strong style={{ flex: 1 }}>{g.status === 'redeemed' ? '🎁' : g.reached ? '🏆' : '🎯'} {g.title}{g.reward && <span className="small muted"> · {g.reward}</span>}</strong>
             <span className="small muted">{g.status === 'redeemed' ? `redeemed ${g.redeemedAt?.slice(0, 10)}` : `${g.progress} / ${g.targetPoints} ${icon}`}</span>
             {g.status === 'active' && g.reached && (
-              <button className="primary" onClick={() => {
-                if (confirm(`Give ${kid.name} “${g.reward ?? g.title}”? This spends ${g.targetPoints} ${home?.pointsName}.`)) void run(() => api(`${base}/goals/${g.id}/redeem`, { body: {} }), 'Reward redeemed 🎉');
+              <button className="primary" onClick={async () => {
+                if (await askConfirm(`Give ${kid.name} “${g.reward ?? g.title}”? This spends ${g.targetPoints} ${home?.pointsName}.`)) void run(() => api(`${base}/goals/${g.id}/redeem`, { body: {} }), 'Reward redeemed 🎉');
               }}>Redeem</button>
             )}
-            {g.status === 'active' && <button className="ghost danger" onClick={() => { if (confirm(`Delete the goal “${g.title}”?`)) void run(() => api(`${base}/goals/${g.id}`, { method: 'DELETE' })); }}>✕</button>}
+            {g.status === 'active' && <button className="ghost danger" onClick={async () => { if (await askConfirm(`Delete the goal “${g.title}”?`)) void run(() => api(`${base}/goals/${g.id}`, { method: 'DELETE' })); }}>✕</button>}
           </div>
           {g.status === 'active' && <ProgressBar percent={g.percent} color={g.reached ? 'var(--ok)' : kid.color} />}
         </div>
@@ -267,7 +268,7 @@ function KidCard({ kid, onChange }: { kid: Kid; onChange: () => Promise<void> })
                 await refreshAll();
               }} />
             <button className="danger" onClick={async () => {
-              if (prompt(`This deletes ${kid.name} with all their chores, goals and ${home?.pointsName}. Type their name to confirm:`) !== kid.name) return;
+              if (await askText(`This deletes ${kid.name} with all their chores, goals and ${home?.pointsName}. Type their name to confirm:`, { ok: 'Delete', danger: true, placeholder: kid.name }) !== kid.name) return;
               await api(`${base}/kids/${kid.id}`, { method: 'DELETE' });
               setEditing(false);
               await onChange();

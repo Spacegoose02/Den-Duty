@@ -1,3 +1,4 @@
+import { askConfirm } from '../components/Dialogs.tsx';
 import { useState } from 'react';
 import { api } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
@@ -18,7 +19,7 @@ export function CalendarsCard() {
   const full = (path: string) => `${location.origin}${path}`;
   const copy = (path: string) => { void navigator.clipboard?.writeText(full(path)); toast('Link copied'); };
   const reset = async (kidId?: string) => {
-    if (!confirm('Make a new link? The old one stops working, so you will need to re-add it in Google Calendar.')) return;
+    if (!await askConfirm('Make a new link? The old one stops working, so you will need to re-add it in Google Calendar.')) return;
     await api(`${base}/calendars/reset`, { body: kidId ? { kidId } : {} });
     await reload();
   };
@@ -63,7 +64,7 @@ export function CalendarsCard() {
             Kids see it
           </label>
           <button className="ghost" onClick={async () => { await api(`${base}/calendar-feeds/${f.id}/refresh`, { body: {} }); await reload(); }}>Refresh</button>
-          <button className="ghost danger" onClick={async () => { if (confirm(`Remove ${f.name}?`)) { await api(`${base}/calendar-feeds/${f.id}`, { method: 'DELETE' }); await reload(); } }}>Remove</button>
+          <button className="ghost danger" onClick={async () => { if (await askConfirm(`Remove ${f.name}?`)) { await api(`${base}/calendar-feeds/${f.id}`, { method: 'DELETE' }); await reload(); } }}>Remove</button>
         </div>
       ))}
       <form className="row" onSubmit={async (e) => {

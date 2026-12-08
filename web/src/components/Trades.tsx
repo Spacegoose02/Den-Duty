@@ -2,7 +2,7 @@
 // and the setting.
 import { useState } from 'react';
 import { api, type AgendaItem } from '../api.ts';
-import { useApp, useLoad } from '../state.tsx';
+import { useApp, useLive, useLoad } from '../state.tsx';
 import { Modal } from './Bits.tsx';
 import { RaccoonAvatar } from './Raccoon.tsx';
 import { confetti } from './Confetti.ts';
@@ -110,6 +110,7 @@ export function KidTrades({ memberId, trades, mode, onChange }: { memberId: stri
 export function TradesWaitingCard() {
   const { base, toast } = useApp();
   const [data, reload] = useTrades(true);
+  useLive(reload);
   const waiting = data?.trades.filter((t) => t.status === 'accepted') ?? [];
   if (!waiting.length) return null;
   const act = async (t: Trade, answer: 'approve' | 'deny') => {

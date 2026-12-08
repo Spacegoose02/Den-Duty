@@ -1,3 +1,4 @@
+import { askConfirm, askText } from '../components/Dialogs.tsx';
 import { useState } from 'react';
 import { api } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
@@ -40,7 +41,7 @@ function DutyBoard({ kidId, kidName }: { kidId: string | null; kidName?: string 
   // Closing a finished card files it away; closing one that isn't finished asks first, and it's filed as not done.
   const close = async (c: Card) => {
     const finished = c.status === 'done';
-    const note = prompt(finished ? `Close “${c.title}” and move it to history? Add a note if you like.` : `Close “${c.title}” without finishing it? It moves to history. Add a note if you like (why it's not needed).`, '');
+    const note = await askText(finished ? `Close “${c.title}” and move it to history? Add a note if you like.` : `Close “${c.title}” without finishing it? It moves to history. Add a note if you like (why it's not needed).`, { multiline: true, ok: 'Close' });
     if (note == null) return;
     try {
       await api(`${base}/parent-duty/${c.id}/close`, { body: { note: note.trim() || null, done: finished } });
@@ -49,7 +50,7 @@ function DutyBoard({ kidId, kidName }: { kidId: string | null; kidName?: string 
     } catch (e) { toast((e as Error).message); }
   };
   const closeAllDone = async (list: Card[]) => {
-    if (!confirm(`Move ${list.length} finished card${list.length === 1 ? '' : 's'} to history?`)) return;
+    if (!await askConfirm(`Move ${list.length} finished card${list.length === 1 ? '' : 's'} to history?`)) return;
     try {
       for (const c of list) await api(`${base}/parent-duty/${c.id}/close`, { body: {} });
       toast('Moved to history');
@@ -106,7 +107,7 @@ function DutyBoard({ kidId, kidName }: { kidId: string | null; kidName?: string 
                       {NEXT[c.status] && <button className="primary" onClick={() => void move(c.id, NEXT[c.status]!)} aria-label="Move forward">▶</button>}
                       <button className={c.status === 'done' ? 'primary' : 'ghost'} onClick={() => void close(c)} aria-label="Close and move to history" title="Close and move to history">📦</button>
                       <button className="ghost danger" aria-label="Delete" onClick={async () => {
-                        if (!confirm(`Delete “${c.title}”?`)) return;
+                        if (!await askConfirm(`Delete “${c.title}”?`)) return;
                         await api(`${base}/parent-duty/${c.id}`, { method: 'DELETE' });
                         await reload();
                       }}>✕</button>
@@ -153,8 +154,8 @@ function DutyHistory({ kidId }: { kidId: string | null }) {
           </div>
           <div className="row" style={{ gap: 6 }}>
             <button onClick={() => void act(() => api(`${base}/parent-duty/${c.id}/reopen`, { body: {} }), 'Back on the board')}>↩ Reopen</button>
-            <button className="ghost danger" aria-label="Delete for good" onClick={() => {
-              if (confirm(`Delete “${c.title}” for good?`)) void act(() => api(`${base}/parent-duty/${c.id}`, { method: 'DELETE' }), 'Deleted');
+            <button className="ghost danger" aria-label="Delete for good" onClick={async () => {
+              if (await askConfirm(`Delete “${c.title}” for good?`)) void act(() => api(`${base}/parent-duty/${c.id}`, { method: 'DELETE' }), 'Deleted');
             }}>✕</button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.ts';
@@ -69,7 +70,7 @@ export function AskDoctorCard({ kidId, kidName }: { kidId: string; kidName: stri
         <span className="small disclaimer" style={{ flex: 1 }}>ⓘ {info.disclaimer}</span>
         {info.history.length > 0 && (
           <button className="ghost danger" onClick={async () => {
-            if (!confirm(`Clear ${kidName}'s questions and answers?`)) return;
+            if (!await askConfirm(`Clear ${kidName}'s questions and answers?`)) return;
             await api(`${base}/kids/${kidId}/doctors/ask`, { method: 'DELETE' });
             await reload();
           }}>Clear history</button>

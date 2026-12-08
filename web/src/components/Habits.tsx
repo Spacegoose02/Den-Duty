@@ -1,8 +1,9 @@
+import { askConfirm, askText } from './Dialogs.tsx';
 // Practice and habits on a kid's board ("📚 Reading, 3 of 5 days this week"), the timer, the parent's editor, and
 // the "practice waiting" card on the parent home.
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
-import { useApp, useLoad } from '../state.tsx';
+import { useApp, useLoad, useLive } from '../state.tsx';
 import { Modal, dayName, shortDate } from './Bits.tsx';
 import { TimerRing } from './KidPractice.tsx';
 import { RaccoonAvatar } from './Raccoon.tsx';
@@ -135,7 +136,7 @@ function HabitForm({ memberId, habit, onClose, onDone }: { memberId: string; hab
         <label className="row">{home?.pointsName ?? 'Points'} a day <input type="number" min={0} max={1000} value={d.points} onChange={(e) => setD({ ...d, points: Number(e.target.value) })} style={{ width: 90 }} /></label>
         <label className="row"><input type="checkbox" checked={!d.needsOk} onChange={(e) => setD({ ...d, needsOk: !e.target.checked })} style={{ width: 22, minHeight: 22 }} /> Trust it (counts straight away, no check)</label>
         <div className="row" style={{ justifyContent: 'flex-end' }}>
-          {habit && <button className="ghost danger" onClick={() => confirm(`Remove ${habit.title}? Past practice and points stay.`) && void api(`${base}/habits/${habit.id}`, { method: 'DELETE' }).then(onDone)}>Remove</button>}
+          {habit && <button className="ghost danger" onClick={async () => await askConfirm(`Remove ${habit.title}? Past practice and points stay.`) && void api(`${base}/habits/${habit.id}`, { method: 'DELETE' }).then(onDone)}>Remove</button>}
           <button onClick={onClose}>Cancel</button>
           <button className="primary" disabled={!d.title.trim()} onClick={() => void save()}>Save</button>
         </div>
@@ -148,6 +149,7 @@ function HabitForm({ memberId, habit, onClose, onDone }: { memberId: string; hab
 export function HabitsWaitingCard({ onChange }: { onChange?: () => void }) {
   const { base, toast, home } = useApp();
   const [logs, reload] = useLoad<WaitingLog[]>(`${base}/habit-logs`);
+  useLive(reload);
   const [busy, setBusy] = useState(false);
   if (!logs?.length) return null;
   // Finished books BookBandit reported wait here too, when the book bonus needs an OK.
@@ -166,7 +168,11 @@ export function HabitsWaitingCard({ onChange }: { onChange?: () => void }) {
             <div style={{ fontWeight: 700 }}>{l.title}{l.minutes ? `, ${l.minutes} min` : ''}</div>
             <div className="small muted">{l.kid.name} · {dayName(l.date)} {shortDate(l.date)}{l.points ? ` · +${l.points} ${home?.pointsIcon ?? '✨'}` : ''}</div>
           </div>
-          <button className="ghost danger" disabled={busy} onClick={() => void act(l, 'reject', l.kind === 'book' ? {} : { note: prompt('A note for them? (optional)') ?? '' })}>Not yet</button>
+          <button className="ghost danger" disabled={busy} onClick={async () => {
+            if (l.kind === 'book') return void act(l, 'reject', {});
+            const note = await askText('A note for them? (optional)', { multiline: true, ok: 'Send back' });
+            if (note !== null) void act(l, 'reject', { note });
+          }}>Not yet</button>
           <button className="primary" disabled={busy} onClick={() => void act(l, 'approve')}>Approve</button>
         </div>
       ))}

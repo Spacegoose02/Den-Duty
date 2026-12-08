@@ -1,3 +1,4 @@
+import { askConfirm } from '../../components/Dialogs.tsx';
 // Sharing and export: private read-only links for a therapist or doctor, the visit summary, and downloads of
 // everything in Doctors (JSON) or the log, doses and goal notes (CSV, for a spreadsheet).
 import { useState } from 'react';
@@ -81,7 +82,7 @@ export function ShareTab({ kid, goals }: { kid: { id: string; name: string }; go
                 {' · '}{l.lastSeenAt ? `last opened ${shortDate(l.lastSeenAt.slice(0, 10))}` : 'not opened yet'}
               </div>
             </div>
-            <button className="ghost danger" onClick={() => { if (confirm(`Turn off the link for ${l.label}?`)) void api(`${base}/share-links/${l.id}`, { method: 'DELETE' }).then(reload, (e: Error) => toast(e.message)); }}>Turn off</button>
+            <button className="ghost danger" onClick={async () => { if (await askConfirm(`Turn off the link for ${l.label}?`)) void api(`${base}/share-links/${l.id}`, { method: 'DELETE' }).then(reload, (e: Error) => toast(e.message)); }}>Turn off</button>
           </div>
         ))}
       </section>

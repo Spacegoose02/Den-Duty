@@ -1,3 +1,4 @@
+import { askConfirm } from '../../components/Dialogs.tsx';
 // New words (Doctors → Speech): the words a kid is learning to say. Tap a word each time you hear it; milestones
 // ("say it 10 times: 5 points") pay the kid. The list also goes on the visit summary and therapist share links.
 import { useState } from 'react';
@@ -217,7 +218,7 @@ export function WordsTab({ kid, color }: { kid: { id: string; name: string }; co
       {editing && (
         <EditWord word={editing} kidDefault={data.milestones} today={data.today} onClose={() => setEditing(null)}
           onSave={(b) => run(async () => { await api(`${base}/words/${editing.id}`, { method: 'PATCH', body: b }); setEditing(null); }, 'Saved')}
-          onDelete={() => { if (confirm(`Delete “${editing.word}” and its count? Points already earned stay.`)) void run(async () => { await api(`${base}/words/${editing.id}`, { method: 'DELETE' }); setEditing(null); }, 'Deleted'); }} />
+          onDelete={async () => { if (await askConfirm(`Delete “${editing.word}” and its count? Points already earned stay.`)) void run(async () => { await api(`${base}/words/${editing.id}`, { method: 'DELETE' }); setEditing(null); }, 'Deleted'); }} />
       )}
     </div>
   );

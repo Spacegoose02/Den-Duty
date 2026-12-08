@@ -1,3 +1,4 @@
+import { askConfirm } from '../components/Dialogs.tsx';
 // The Ask page (parents only): Judge Trash Panda settles kids' arguments, Dr. Bandit chats about everyday health, and
 // Coach Ringtail helps with behavior and time-out calls. Everything here needs AI ideas turned on in Settings.
 import { useEffect, useRef, useState } from 'react';
@@ -138,7 +139,7 @@ function Judge() {
           <div className="row">
             <h2 style={{ margin: 0, flex: 1 }}>Past rulings</h2>
             <button className="ghost danger" onClick={async () => {
-              if (!confirm('Clear all of the judge\'s past rulings?')) return;
+              if (!await askConfirm('Clear all of the judge\'s past rulings?')) return;
               await api(`${base}/judge`, { method: 'DELETE' });
               setLatest(null);
               await reload();
@@ -300,7 +301,7 @@ function Chat({ kind }: { kind: 'doctor' | 'parenting' }) {
           <span style={{ flex: 1 }} />
           {info.messages.length > 0 && (
             <button type="button" className="ghost danger" onClick={async () => {
-              if (!confirm(`Clear the chat with ${info.name}?`)) return;
+              if (!await askConfirm(`Clear the chat with ${info.name}?`)) return;
               await api(`${base}/chat/${kind}`, { method: 'DELETE' });
               setInfo({ ...info, messages: [] });
             }}>Clear chat</button>

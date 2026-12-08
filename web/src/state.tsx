@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type HomeDetail, type Whoami } from './api.ts';
 import { setKokoro } from './components/Speak.tsx';
 import { THEME_DEFS } from '../../shared/themes.ts';
@@ -87,6 +87,24 @@ export function useApp(): AppState {
   const v = useContext(Ctx);
   if (!v) throw new Error('useApp outside AppProvider');
   return v;
+}
+
+/** How often lists that something else can change (the review queue, orders, requests) refresh while on screen. */
+export const LIVE_MS = 30_000;
+
+/**
+ * Keeps a list fresh while it's on screen: calls `reload` every LIVE_MS while the page is visible, and straight away when
+ * the app comes back to the front (phone unlocked, tab switched back). Nothing runs while the app is hidden.
+ */
+export function useLive(reload: () => unknown, ms = LIVE_MS): void {
+  const fn = useRef(reload);
+  fn.current = reload;
+  useEffect(() => {
+    const run = () => { if (document.visibilityState === 'visible') void fn.current(); };
+    const t = window.setInterval(run, ms);
+    document.addEventListener('visibilitychange', run);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', run); };
+  }, [ms]);
 }
 
 /** Small data-loading hook: returns [data, reload, error]. */

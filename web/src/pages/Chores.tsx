@@ -1,3 +1,4 @@
+import { askConfirm } from '../components/Dialogs.tsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Chore } from '../api.ts';
@@ -236,7 +237,7 @@ export function Chores() {
             </div>
             <button className="ghost" onClick={() => setEditing({ ...c, dueDate: c.dueDate ?? localToday(), everyDays: c.everyDays ?? 3, monthDay: c.monthDay ?? Number(localToday().slice(8)) })}>Edit</button>
             <button className="ghost danger" onClick={async () => {
-              if (!confirm(`Remove “${c.title}”? Days already done keep their ${home?.pointsName}.`)) return;
+              if (!await askConfirm(`Remove “${c.title}”? Days already done keep their ${home?.pointsName}.`)) return;
               await api(`${base}/chores/${c.id}`, { method: 'DELETE' });
               toast('Chore removed');
               await reload();
