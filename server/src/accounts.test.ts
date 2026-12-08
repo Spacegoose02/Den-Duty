@@ -100,6 +100,19 @@ test('quick sign-in stays on the home network and cannot take over protected acc
   assert.equal((await req('POST', '/api/auth/local', { name: 'Grandpa' }, {}, '192.168.1.20')).status, 200);
 });
 
+test("quick sign-in never opens the server admin's account from the network", async () => {
+  const { req } = await setup();
+  // The first account is the admin, made with quick sign-in on the server itself.
+  assert.equal((await req('POST', '/api/auth/local', { name: 'Mom' })).status, 200);
+  const fromWifi = await req('POST', '/api/auth/local', { name: 'mom' }, {}, '192.168.1.20');
+  assert.equal(fromWifi.status, 403, 'a kid on the Wi-Fi typing a parent name is not the admin');
+  assert.match(fromWifi.body.error, /runs this server/);
+  assert.equal((await req('POST', '/api/auth/local', { name: 'Mom' })).status, 200, 'still works on the server itself');
+  // Other parents' quick accounts keep working on the home network.
+  assert.equal((await req('POST', '/api/auth/local', { name: 'Dad' }, {}, '192.168.1.21')).status, 200);
+  assert.equal((await req('POST', '/api/auth/local', { name: 'Dad' }, {}, '192.168.1.22')).status, 200);
+});
+
 test('repeated wrong passwords get rate limited', async () => {
   const { req } = await setup();
   await req('POST', '/api/auth/register', { username: 'target', password: 'a very good password' });

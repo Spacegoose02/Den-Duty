@@ -118,7 +118,8 @@ All settings are environment variables. See [.env.example](.env.example).
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | Sign in with your own OpenID Connect provider. See [docs/single-sign-on.md](docs/single-sign-on.md). |
 | `FORWARD_AUTH_HEADER`, `FORWARD_AUTH_TRUSTED` | Let a reverse proxy like TinyAuth sign parents in. See [docs/single-sign-on.md](docs/single-sign-on.md). |
 | `SIGNUP_MODE` | `invite` (default, needs a home join code), `open`, or `closed`. Admins can change it in Settings. |
-| `LOCAL_LOGIN` | Name-only quick sign-in for parents: `lan` (home network only), `off`, or `anywhere`. |
+| `LOCAL_LOGIN` | Name-only quick sign-in for parents: `lan` (home network only), `off`, or `anywhere`. It never opens a server admin's account from the network, because anyone on the Wi-Fi can type a name. |
+| `ADMIN_QUICK_SIGNIN` | `true` lets quick sign-in open a server admin's account from the home network again. Only for getting back in if the admin has no password yet: set one in Settings → Sign-in and security, then remove this. |
 | `TRUST_PROXY` | Reverse proxies allowed to set X-Forwarded headers. Defaults to loopback and private networks. |
 | `SESSION_SECRET` | Optional. Generated and saved in the data folder if empty. |
 | `DOWNLOADS_DIR` | Folder of app files (EXE, APK…) offered on the `/download` page. Defaults to `downloads` in the data folder. |

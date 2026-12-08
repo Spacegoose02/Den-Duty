@@ -52,6 +52,8 @@ export const config = {
   localLogin: process.env.LOCAL_LOGIN
     || (bool(process.env.ALLOW_LOCAL_LOGIN) === false ? 'off' : bool(process.env.ALLOW_LOCAL_LOGIN) ? 'lan' : null)
     || (googleClientId && googleClientSecret ? 'off' : 'lan'),
+  // Lets quick sign-in open a server admin's account from the network again. Only for getting back in: turn it off after.
+  adminQuickSignin: bool(process.env.ADMIN_QUICK_SIGNIN) === true,
   // Who may create an account: open, invite (needs a home join code) or closed. The first account is always allowed.
   signupMode: process.env.SIGNUP_MODE || 'invite',
   // Any OpenID Connect provider (Authentik, Authelia, Keycloak, Pocket ID, Zitadel...), next to Google.
@@ -71,7 +73,9 @@ export const config = {
       userHeader: process.env.FORWARD_AUTH_HEADER.toLowerCase(),
       emailHeader: (process.env.FORWARD_AUTH_EMAIL_HEADER || 'remote-email').toLowerCase(),
       nameHeader: (process.env.FORWARD_AUTH_NAME_HEADER || 'remote-name').toLowerCase(),
-      trusted: list(process.env.FORWARD_AUTH_TRUSTED || 'private'),
+      // Default: this machine and Docker networks (where a proxy container lives), not every LAN device, which could
+      // otherwise send the header straight to the published port and sign in as anyone.
+      trusted: list(process.env.FORWARD_AUTH_TRUSTED || 'loopback,docker'),
     }
     : null,
   // Fallback time zone for homes whose browser didn't say (each home stores its own).

@@ -5,7 +5,7 @@ import * as oidc from 'openid-client';
 import { config } from './config.ts';
 import { HttpError, newId, randomToken, readableCode, requireStr, sha256, str } from './util.ts';
 import type { Row } from './db.ts';
-import { isPrivateAddress, limitAuth } from './security.ts';
+import { isLoopback, isPrivateAddress, limitAuth } from './security.ts';
 import { isAvatar } from '../../shared/catalog.ts';
 import { isThemeId } from '../../shared/themes.ts';
 import { openKey, sealKey } from './ai.ts';
@@ -58,6 +58,8 @@ export interface HomeCtx {
   tokenName?: string;
   /** For a signed-in parent: 'caregiver' has day-to-day access only (see caregivers.ts). */
   access?: Access;
+  /** For a family tablet with nobody picked: kids whose PIN guards their things until they tap in. */
+  pinKids?: Set<string>;
 }
 
 export interface DeviceAuth { id: string; homeId: string; name: string }
@@ -238,6 +240,9 @@ export function trustedPeer(addr: string | undefined, trusted: string[]): boolea
   const toNum = (s: string) => s.split('.').reduce((n, o) => (n << 8) + Number(o), 0) >>> 0;
   return trusted.some((t) => {
     if (t === 'private') return isPrivateAddress(ip);
+    if (t === 'loopback') return isLoopback(ip);
+    // Docker's own networks (172.16.0.0/12), where a proxy container like Traefik, Caddy or SWAG lives.
+    if (t === 'docker') return /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
     if (!t.includes('/')) return t === ip;
     const [net, bits] = t.split('/');
     if (!ipv4.test(ip) || !ipv4.test(net)) return false;
@@ -303,6 +308,8 @@ export function installAuth(app: FastifyInstance, db: DatabaseSync): void {
   });
 }
 
+let warnedUntrusted = false;
+
 /** A reverse proxy in front of us signed this person in and says who they are in a header. */
 function resolveForwardAuth(db: DatabaseSync, req: FastifyRequest): void {
   const fa = config.forwardAuth;
@@ -313,7 +320,14 @@ function resolveForwardAuth(db: DatabaseSync, req: FastifyRequest): void {
   };
   const username = header(fa.userHeader);
   // Only the proxy itself may send this header; anyone else could just type it.
-  if (!username || !trustedPeer(req.socket.remoteAddress, fa.trusted)) return;
+  if (!username) return;
+  if (!trustedPeer(req.socket.remoteAddress, fa.trusted)) {
+    if (!warnedUntrusted) {
+      warnedUntrusted = true;
+      req.log.warn({ from: req.socket.remoteAddress }, `Ignored the ${fa.userHeader} header from an address not in FORWARD_AUTH_TRUSTED. If that is your proxy, add its address there.`);
+    }
+    return;
+  }
   const emailRaw = header(fa.emailHeader);
   const email = emailRaw && /^[^@\s]+@[^@\s]+$/.test(emailRaw) ? emailRaw.toLowerCase() : null;
   const user = findOrCreateSsoUser(db, req, null, { column: 'forward_user', sub: username, email, name: header(fa.nameHeader) ?? username, skipInvite: true });
@@ -395,12 +409,20 @@ export function homeCtxFor(db: DatabaseSync, req: FastifyRequest, homeId: string
     throw new HttpError(404, 'Home not found');
   }
   if (need === 'parent') throw new HttpError(403, 'Parents only');
+  if (actor.kind === 'device') {
+    const pinKids = new Set((db.prepare("SELECT id FROM members WHERE home_id = ? AND role = 'kid' AND pin_hash IS NOT NULL").all(homeId) as Row[]).map((r) => r.id as string));
+    return { homeId, user: null, actor, pinKids };
+  }
   return { homeId, user: null, actor };
 }
 
-/** Kids may only see and act on their own things; everyone else who passed homeCtx may look at any kid. */
+/**
+ * Kids may only see and act on their own things. A family tablet with nobody picked can't open a kid with a PIN
+ * (otherwise a sibling could tap out and read it). Parents and API tokens may look at any kid.
+ */
 export function assertCanActFor(ctx: HomeCtx, memberId: string): void {
   if (ctx.actor.kind === 'kid' && ctx.actor.memberId !== memberId) throw new HttpError(403, 'That belongs to someone else');
+  if (ctx.actor.kind === 'device' && ctx.pinKids?.has(memberId)) throw new HttpError(403, 'Tap your avatar and enter your PIN first');
 }
 
 export const isParent = (ctx: HomeCtx): boolean => ctx.actor.kind === 'parent';
@@ -532,6 +554,12 @@ export function registerAuthRoutes(app: FastifyInstance, db: DatabaseSync): void
     const name = requireStr((req.body as Row)?.name, 'Name', 60);
     const existing = db.prepare('SELECT * FROM users WHERE name = ? COLLATE NOCASE ORDER BY created_at').all(name) as unknown as User[];
     let user = existing.find((u) => isQuickAccount(db, u) && !u.disabled);
+    // Name-only sign-in proves nothing about who is typing (a kid on the Wi-Fi can type a parent's name), so it never
+    // opens a server admin account, except on the server itself or when the owner turns that back on to get in.
+    if (user?.is_admin && !config.adminQuickSignin && !isLoopback(req.socket.remoteAddress)) {
+      throw new HttpError(403, `${name} runs this server, so quick sign-in can't open that account. Sign in on the server itself, `
+        + 'or ask another admin for a temporary password. Then set a password or passkey in Settings → Security.');
+    }
     if (!user) {
       if (existing.length) throw new HttpError(403, `${name} has a password or passkey. Sign in with that instead.`);
       if (hasUsers(db) && signupMode(db) === 'closed') throw new HttpError(403, 'New accounts are turned off on this server');
@@ -636,7 +664,13 @@ export function registerAuthRoutes(app: FastifyInstance, db: DatabaseSync): void
     const user = requireUser(req);
     const b = (req.body ?? {}) as Row;
     const kind = b.kind === 'device' ? 'device' : 'user';
-    const homeId = kind === 'device' ? homeCtxFor(db, req, requireStr(b.homeId, 'Home', 60), 'parent').homeId : null;
+    let homeId: string | null = null;
+    if (kind === 'device') {
+      const ctx = homeCtxFor(db, req, requireStr(b.homeId, 'Home', 60), 'parent');
+      // A family tablet is set up by a parent; caregivers have day-to-day access only.
+      if (!isFullParent(ctx)) throw new HttpError(403, 'Caregivers can’t set up a family tablet. Ask a parent.');
+      homeId = ctx.homeId;
+    }
     db.prepare('DELETE FROM pair_codes WHERE expires_at < ? OR user_id = ?').run(new Date().toISOString(), user.id);
     const code = readableCode(8);
     const expires = new Date(Date.now() + 10 * 60e3).toISOString();

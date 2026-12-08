@@ -65,7 +65,7 @@ Your proxy signs the person in and passes their username in a header. Den Duty t
 | `FORWARD_AUTH_HEADER` | (off) | The username header. TinyAuth and Authelia use `Remote-User`. Setting this turns forward-auth on. |
 | `FORWARD_AUTH_EMAIL_HEADER` | `Remote-Email` | Optional. Used to link an existing account with the same email. |
 | `FORWARD_AUTH_NAME_HEADER` | `Remote-Name` | Optional. The display name for new accounts. |
-| `FORWARD_AUTH_TRUSTED` | `private` | Addresses allowed to send the header: `private` (loopback, LAN and Docker networks), single IPs and IPv4 CIDRs, comma-separated, e.g. `172.18.0.0/16`. |
+| `FORWARD_AUTH_TRUSTED` | `loopback,docker` | Addresses allowed to send the header, comma-separated: `loopback` (this machine), `docker` (Docker's own networks, 172.16.0.0/12), `private` (also every LAN device), single IPs and IPv4 CIDRs, e.g. `172.18.0.0/16`. |
 
 Example with TinyAuth and Traefik labels on the Den Duty container:
 
@@ -85,5 +85,7 @@ How it behaves:
 - The person is signed in on every request the proxy forwards, so **Sign out** in the app has no effect; sign out at your proxy.
 - Den Duty's own two-factor isn't asked for; your proxy's login is the gate.
 - **Keep the container off the internet except through the proxy.** If you publish its port directly, set `FORWARD_AUTH_TRUSTED` to your proxy's exact address.
+- Anything that can reach Den Duty's port from a trusted address can sign in as anyone just by sending the header, so trust only your proxy. The default trusts this machine and Docker networks, not the phones and laptops on your Wi-Fi. If your proxy runs on another machine on the LAN (or on a macvlan/`br0` network on Unraid), set `FORWARD_AUTH_TRUSTED` to its IP. Den Duty logs a warning when it ignores the header from an address it doesn't trust.
+- Before v0.17 the default was `private` (every LAN device). If you relied on that, set your proxy's address now.
 
 The family tablet keeps working behind forward-auth: it signs in with its own device token, and a parent can still sign in on it with the 🔒 Parents button.

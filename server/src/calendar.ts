@@ -81,7 +81,8 @@ export function calendarFor(db: DatabaseSync, token: string): string | null {
       events.push({
         uid: `appt-${a.id}@den-duty`, date, time, durationMinutes: (a.duration_minutes as number | null) ?? 60,
         summary: `${kid ? '' : `${a.kid_name}: `}${a.title}${a.provider ? ` with ${a.provider}` : ''}`,
-        description: [a.location, a.notes].filter(Boolean).join('\n') || null,
+        // Not the notes: a calendar link gets shared and synced to other services, and notes can hold health details.
+        description: (a.location as string | null) || null,
       });
     }
   }

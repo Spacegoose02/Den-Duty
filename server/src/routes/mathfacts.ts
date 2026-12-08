@@ -10,6 +10,7 @@ import { HttpError, parseJson } from '../util.ts';
 import { homeInfo, homeToday, writeLedger } from '../chores.ts';
 import { getKid, kidAiOn, pageOn } from './homes.ts';
 import { aiSettings, mathExplain } from '../ai.ts';
+import { rateLimit } from '../security.ts';
 import { ageOn } from '../../../shared/ages.ts';
 import { addDays } from '../../../shared/schedule.ts';
 import {
@@ -170,6 +171,9 @@ export function mathRoutes(app: FastifyInstance, db: DatabaseSync): void {
     const ctx = homeCtx(db, req);
     const kid = kidFor(ctx, (req.params as { memberId: string }).memberId);
     if (!kidAiOn(db, kid.id as string)) throw new HttpError(403, 'Rocky is switched off for this kid');
+    // Each tap is a paid request on the family's API key: a few per kid, inside the home's usual AI allowance.
+    rateLimit(`ai-math:${kid.id as string}`, 10, 15 * 60e3);
+    rateLimit(`ai:${ctx.homeId}`, 40, 15 * 60e3);
     const b = (req.body ?? {}) as Row;
     const f = factOf(b.fact);
     const tried = (Array.isArray(b.tried) ? b.tried : []).map(String).filter((w) => WAY_IDS.includes(w as never)).slice(0, 8);
