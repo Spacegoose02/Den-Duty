@@ -1,3 +1,4 @@
+import { askConfirm } from '../components/Dialogs.tsx';
 import { useState } from 'react';
 import { api, type Poll, type QuickReward } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
@@ -59,7 +60,7 @@ function Votes() {
             <div className="row">
               <strong style={{ flex: 1 }}>{p.title}</strong>
               <span className={`pill${p.status === 'open' ? ' warn' : ' ok'}`}>{p.status === 'open' ? `Open · ${p.totalVotes} vote${p.totalVotes === 1 ? '' : 's'}` : 'Decided'}</span>
-              <button className="ghost danger" onClick={async () => { if (confirm('Delete this vote?')) { await api(`${base}/polls/${p.id}`, { method: 'DELETE' }); await reload(); } }}>Delete</button>
+              <button className="ghost danger" onClick={async () => { if (await askConfirm('Delete this vote?')) { await api(`${base}/polls/${p.id}`, { method: 'DELETE' }); await reload(); } }}>Delete</button>
             </div>
             {p.options.map((o) => (
               <div key={o.id} className="row">

@@ -1,9 +1,10 @@
+import { askConfirm, askText } from '../../components/Dialogs.tsx';
 // Medicines: a list per kid with today's doses to tick off, refills, and how the last 30 days went.
 // Also the "Medicine today" card on the parents' home.
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { api, type Adherence, type HomeMedicine, type MedDay, type Medicine } from '../../api.ts';
-import { useApp, useLoad } from '../../state.tsx';
+import { useApp, useLoad, useLive } from '../../state.tsx';
 import { Modal, shortDate } from '../../components/Bits.tsx';
 import { RaccoonAvatar } from '../../components/Raccoon.tsx';
 import { timeText } from '../Doctors.tsx';
@@ -54,8 +55,8 @@ function MedForm({ initial, kidName, onSave, onClose, onDelete, onStop }: {
         <p className="small muted" style={{ margin: 0 }}>Each dose you mark given counts the supply down. At the refill point you get a reminder once.</p>
         <label className="row small"><input type="checkbox" checked={d.kidCanMark} onChange={(e) => set({ kidCanMark: e.target.checked })} style={{ width: 22, minHeight: 22 }} /> {kidName} can tick off their own doses on the tablet</label>
         <div className="row">
-          {onDelete && <button type="button" className="ghost danger" onClick={() => { if (confirm('Delete this medicine and its dose history?')) void onDelete(); }}>Delete</button>}
-          {onStop && <button type="button" className="ghost" onClick={() => { if (confirm(`Stop ${initial?.name}? Its history stays.`)) void onStop(); }}>Stop taking it</button>}
+          {onDelete && <button type="button" className="ghost danger" onClick={async () => { if (await askConfirm('Delete this medicine and its dose history?')) void onDelete(); }}>Delete</button>}
+          {onStop && <button type="button" className="ghost" onClick={async () => { if (await askConfirm(`Stop ${initial?.name}? Its history stays.`)) void onStop(); }}>Stop taking it</button>}
           <span className="spacer" /><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={!ready}>Save</button>
         </div>
       </form>
@@ -135,8 +136,8 @@ export function MedsTab({ kid, data, today, reload }: { kid: { id: string; name:
               {m.last30.percent != null && <span className="pill">{m.last30.percent}% on time, last 30 days</span>}
               {m.last30.missed > 0 && <span className="pill warn">{m.last30.missed} missed</span>}
               {m.last30.asNeeded > 0 && <span className="pill">{m.last30.asNeeded} as-needed</span>}
-              {m.low && <button className="ghost small" onClick={() => {
-                const n = prompt('How many doses do you have now?', '30');
+              {m.low && <button className="ghost small" onClick={async () => {
+                const n = await askText('How many doses do you have now?', '30');
                 if (n != null && n.trim()) void run(() => api(`${base}/meds/${m.id}`, { method: 'PATCH', body: { supply: Number(n) } }), 'Refilled');
               }}>Refilled</button>}
             </div>
@@ -165,6 +166,7 @@ export function MedsTab({ kid, data, today, reload }: { kid: { id: string; name:
 export function MedsTodayCard() {
   const { base } = useApp();
   const [data, reload] = useLoad<{ today: string; meds: HomeMedicine[] }>(`${base}/meds/today`, [base]);
+  useLive(reload);
   if (!data?.meds.length) return null;
   const { today, meds } = data;
   const left = meds.reduce((n, m) => n + m.today.slots.filter((s) => s.status === 'due' || s.status === 'late').length, 0);

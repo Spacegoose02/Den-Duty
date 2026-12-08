@@ -1,3 +1,4 @@
+import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 import { WallLists, type FamilyList } from '../components/Lists.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LangProvider, useT } from '../i18n.tsx';
@@ -217,7 +218,7 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
           <Link to="/login" className="btn ghost wall-parents">{t('🔒 Parents')}</Link>
         </header>
 
-        <WallHoliday h={wall.holiday} />
+        <ErrorBoundary quiet label="Holiday"><WallHoliday h={wall.holiday} /></ErrorBoundary>
 
         <div className="wall-kids">
           {wall.kids.map((k) => (
@@ -259,8 +260,8 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
               ))}
               {k.penalties.map((p, i) => <div key={i} className="wall-note">🌱 Working on: {p.reason}</div>)}
               {k.doctorGoals.slice(0, 2).map((g) => <div key={g.id} className="wall-note">{AREA_ICONS[g.area] ?? '🌈'} {g.title} · {g.progress}%</div>)}
-              <WallNice nice={k.nice} />
-              <WallSports sports={k.sports} />
+              <ErrorBoundary quiet label="Nice list"><WallNice nice={k.nice} /></ErrorBoundary>
+              <ErrorBoundary quiet label="Sports"><WallSports sports={k.sports} /></ErrorBoundary>
               {k.denMessage && <div className="wall-den">{k.denMessage}</div>}
             </button>
           ))}
@@ -268,7 +269,7 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
         </div>
 
         <section className="wall-strip">
-          <WallWeather weather={wall.weather} />
+          <ErrorBoundary quiet label="Weather"><WallWeather weather={wall.weather} /></ErrorBoundary>
           {wall.family.map((d, i) => (
             <div key={d.date} className="wall-day">
               <div className="wall-day-title">{t(i === 0 ? 'Today' : 'Tomorrow')} <span className="wall-sub">{dayName(d.date)}</span></div>
@@ -320,11 +321,11 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
               <div className="wall-sub">{wall.lootden.nextGameNight.players.map((p) => p.name).join(', ')}{wall.lootden.nextGameNight.goal ? ` · earned with ${wall.lootden.nextGameNight.goal.icon} ${wall.lootden.nextGameNight.goal.title}` : ''}</div>
             </div>
           )}
-          {wall.photoFrame?.photos.length ? <div className="wall-day wall-day-frame"><PhotoFrame frame={wall.photoFrame} /></div> : null}
-          {wall.houseMap && <WallHouse homeId={wall.home.id} onOpen={() => setHouse(true)} t={t} />}
-          {wall.settings.draw && <WallDoodles doodles={wall.doodles ?? []} onDraw={() => setDrawing(true)} />}
-          {wall.lootden?.screenshots.length ? <div className="wall-day"><ShotShow shots={wall.lootden.screenshots} /></div> : null}
-          {wall.lists?.length ? <WallLists lists={wall.lists} onChange={() => void reload()} /> : null}
+          {wall.photoFrame?.photos.length ? <div className="wall-day wall-day-frame"><ErrorBoundary quiet label="Photo frame"><PhotoFrame frame={wall.photoFrame} /></ErrorBoundary></div> : null}
+          {wall.houseMap && <ErrorBoundary quiet label="Home map"><WallHouse homeId={wall.home.id} onOpen={() => setHouse(true)} t={t} /></ErrorBoundary>}
+          {wall.settings.draw && <ErrorBoundary quiet label="Drawings"><WallDoodles doodles={wall.doodles ?? []} onDraw={() => setDrawing(true)} /></ErrorBoundary>}
+          {wall.lootden?.screenshots.length ? <div className="wall-day"><ErrorBoundary quiet label="Screenshots"><ShotShow shots={wall.lootden.screenshots} /></ErrorBoundary></div> : null}
+          {wall.lists?.length ? <ErrorBoundary quiet label="Lists"><WallLists lists={wall.lists} onChange={() => void reload()} /></ErrorBoundary> : null}
           {wall.polls.map((p) => (
             <div key={p.id} className="wall-day">
               <div className="wall-day-title">🗳️ {p.title}</div>
@@ -340,8 +341,8 @@ function WallView({ wall, now, reload }: { wall: Wall; now: Date; reload: () => 
         <DrawingBoard homeId={wall.home.id} kids={wall.kids} onClose={() => setDrawing(false)}
           onSaved={() => { setDrawing(false); void reload(); }} />
       )}
-      {house && <HouseMapScreen homeId={wall.home.id} onClose={() => setHouse(false)} t={t} />}
-      {asleep && <Screensaver data={saverData} now={now} clock={fmt.clock.format(now)} date={fmt.date.format(now)} onWake={wake} />}
+      {house && <ErrorBoundary compact label="The home map"><HouseMapScreen homeId={wall.home.id} onClose={() => setHouse(false)} t={t} /></ErrorBoundary>}
+      {asleep && <ErrorBoundary quiet label="Screensaver"><Screensaver data={saverData} now={now} clock={fmt.clock.format(now)} date={fmt.date.format(now)} onWake={wake} /></ErrorBoundary>}
     </div>
   );
 }

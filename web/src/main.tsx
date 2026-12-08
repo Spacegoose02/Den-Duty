@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AppProvider } from './state.tsx';
 import { App } from './App.tsx';
 import { OfflineBanner, startOffline } from './offline.tsx';
+import { DialogHost } from './components/Dialogs.tsx';
 import { themeCss } from '../../shared/themes.ts';
 import '@fontsource-variable/nunito';
 import './styles.css';
@@ -20,6 +21,7 @@ createRoot(document.getElementById('root')!).render(
       <OfflineBanner />
       <AppProvider>
         <App />
+        <DialogHost />
       </AppProvider>
     </BrowserRouter>
   </StrictMode>,

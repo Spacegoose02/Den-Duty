@@ -1,3 +1,4 @@
+import { askConfirm } from '../../components/Dialogs.tsx';
 // The health card: allergies, conditions, blood type, insurance and emergency notes, the care team with tap-to-call,
 // vaccines and a growth chart. Everything a babysitter or an ER visit needs, on one screen.
 import { useState } from 'react';
@@ -75,7 +76,7 @@ function ContactForm({ initial, onSave, onClose, onDelete }: { initial?: Contact
         <input placeholder="Address (optional)" value={c.address ?? ''} onChange={(e) => setC({ ...c, address: e.target.value })} />
         <textarea placeholder="Notes, e.g. portal login hint, after-hours line" value={c.notes ?? ''} onChange={(e) => setC({ ...c, notes: e.target.value })} style={{ minHeight: 60 }} />
         <div className="row">
-          {onDelete && <button type="button" className="ghost danger" onClick={() => { if (confirm('Remove this contact?')) void onDelete(); }}>Remove</button>}
+          {onDelete && <button type="button" className="ghost danger" onClick={async () => { if (await askConfirm('Remove this contact?')) void onDelete(); }}>Remove</button>}
           <span className="spacer" /><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={!c.name.trim()}>Save</button>
         </div>
       </form>
@@ -178,7 +179,7 @@ export function HealthTab({ kid, data, reload, color }: { kid: { id: string; nam
             <div key={v.id} className="list-item small">
               <span style={{ flex: 1 }}><strong>{v.name}</strong>{v.dose && ` · ${v.dose}`}</span>
               <span className="muted">{yearDate(v.date)}</span>
-              <button className="ghost danger no-print" aria-label="Delete" onClick={() => { if (confirm('Delete this vaccine?')) void run(() => api(`${base}/health/vaccines/${v.id}`, { method: 'DELETE' })); }}>✕</button>
+              <button className="ghost danger no-print" aria-label="Delete" onClick={async () => { if (await askConfirm('Delete this vaccine?')) void run(() => api(`${base}/health/vaccines/${v.id}`, { method: 'DELETE' })); }}>✕</button>
             </div>
           ))}
           {!data.vaccines.length && <p className="muted small" style={{ margin: 0 }}>Keep a record of shots and boosters here.</p>}

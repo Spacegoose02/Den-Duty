@@ -1,3 +1,4 @@
+import { askConfirm } from '../../components/Dialogs.tsx';
 // The symptom, mood and behavior log: quick taps ("meltdown, 10 min, at bedtime") and charts that help spot
 // patterns and triggers to bring up with the doctor or therapist.
 import { useState } from 'react';
@@ -150,7 +151,7 @@ export function LogTab({ kid, today, dark }: { kid: { id: string; name: string }
               <div className="small muted">{shortDate(e.date)}{e.time && ` · ${e.time}`}{e.trigger && ` · set off by ${e.trigger}`}{e.by && ` · ${e.by}`}</div>
               {e.note && <div className="small">{e.note}</div>}
             </div>
-            <button className="ghost danger" aria-label="Delete" onClick={() => { if (confirm('Delete this entry?')) void run(() => api(`${base}/health/log/${e.id}`, { method: 'DELETE' })); }}>✕</button>
+            <button className="ghost danger" aria-label="Delete" onClick={async () => { if (await askConfirm('Delete this entry?')) void run(() => api(`${base}/health/log/${e.id}`, { method: 'DELETE' })); }}>✕</button>
           </div>
         ))}
       </section>

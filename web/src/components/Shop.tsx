@@ -1,7 +1,8 @@
+import { askConfirm } from './Dialogs.tsx';
 // The rewards shop: kids spend points on rewards their parents set up, and a grown-up hands them over.
 import { useState } from 'react';
 import { api, type Kid, type LootdenReport, type ShopItem, type ShopOrder } from '../api.ts';
-import { useApp, useLoad } from '../state.tsx';
+import { useApp, useLoad, useLive } from '../state.tsx';
 import { Modal, ProgressBar } from './Bits.tsx';
 import { RaccoonAvatar } from './Raccoon.tsx';
 import { confetti } from './Confetti.ts';
@@ -89,11 +90,12 @@ export function KidShop({ kid, asParent, onBought }: { kid: Kid; asParent: boole
 export function ShopOrdersCard({ kids, onChange }: { kids: Kid[]; onChange: () => void }) {
   const { base, home, toast } = useApp();
   const [orders, reload] = useLoad<ShopOrder[]>(`${base}/shop/orders`);
+  useLive(reload);
   const waiting = orders?.filter((o) => o.status === 'waiting') ?? [];
   if (!waiting.length) return null;
   const icon = home?.pointsIcon ?? '✨';
   const act = async (o: ShopOrder, what: 'given' | 'refund') => {
-    if (what === 'refund' && !confirm(`Give ${o.kidName} their ${o.price} ${icon} back for ${o.title}?`)) return;
+    if (what === 'refund' && !await askConfirm(`Give ${o.kidName} their ${o.price} ${icon} back for ${o.title}?`)) return;
     try { await api(`${base}/shop/orders/${o.id}/${what}`, { body: {} }); } catch (e) { toast((e as Error).message); }
     await reload();
     onChange();
@@ -175,7 +177,7 @@ export function ShopManager() {
             title="How many are left (blank for unlimited)"
             onBlur={(e) => { const v = e.target.value === '' ? null : Math.round(Number(e.target.value)); if (v !== it.stock) void save(it, { stock: v }); }} />
           <button className="ghost danger" aria-label={`Remove ${it.title}`}
-            onClick={async () => { if (confirm(`Take ${it.title} out of the shop?`)) { await api(`${base}/shop/${it.id}`, { method: 'DELETE' }); await reload(); } }}>✕</button>
+            onClick={async () => { if (await askConfirm(`Take ${it.title} out of the shop?`)) { await api(`${base}/shop/${it.id}`, { method: 'DELETE' }); await reload(); } }}>✕</button>
         </div>
       ))}
       {items && !items.length && <p className="muted" style={{ margin: 0 }}>The shop is empty. Add a few rewards, from small treats to big ones worth saving up for.</p>}

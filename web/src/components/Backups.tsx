@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 import { useRef, useState } from 'react';
 import { api } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
@@ -63,9 +64,9 @@ export function BackupsCard() {
                   <td>
                     <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
                       <a className="btn ghost" href={`/api/admin/backups/${encodeURIComponent(b.name)}`} download>Download</a>
-                      <button className="ghost" disabled={busy} onClick={() => confirm('Restore this backup? Everything since it was made is replaced when the server restarts. The current data is saved as a backup first.')
+                      <button className="ghost" disabled={busy} onClick={async () => await askConfirm('Restore this backup? Everything since it was made is replaced when the server restarts. The current data is saved as a backup first.')
                         && void run(() => api(`/api/admin/backups/${encodeURIComponent(b.name)}/restore`, { body: {} }), 'Restore staged: restart the server to finish')}>Restore</button>
-                      <button className="ghost danger" disabled={busy} onClick={() => confirm('Delete this backup?') && void run(() => api(`/api/admin/backups/${encodeURIComponent(b.name)}`, { method: 'DELETE' }), 'Deleted')}>Delete</button>
+                      <button className="ghost danger" disabled={busy} onClick={async () => await askConfirm('Delete this backup?') && void run(() => api(`/api/admin/backups/${encodeURIComponent(b.name)}`, { method: 'DELETE' }), 'Deleted')}>Delete</button>
                     </span>
                   </td>
                 </tr>

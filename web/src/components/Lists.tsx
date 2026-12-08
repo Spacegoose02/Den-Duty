@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 // Shared family lists: the parents' Lists page, a card on the family wall, and the kid-board card.
 // Everyone ticks things off; kids and the wall add to the lists that allow it. On a list linked to Nighttime Ninja,
 // what kids pick is an ask: a grown-up says yes there (onto the shopping list they choose) or no, and it shows here.
@@ -155,7 +156,7 @@ export function ListsPage() {
                   🦝 Kids' picks are requests: you say yes or no in Nighttime Ninja, and yes puts it on the shopping list you choose
                 </label>
                 {!ninja?.linked && !l.ninjaRequests && <p className="small muted" style={{ margin: 0 }}>Link Nighttime Ninja in <a href="/settings/apps#ninja">Settings</a> to turn this on.</p>}
-                <button className="ghost danger" onClick={async () => { if (!confirm(`Delete the ${l.name} list?`)) return; await api(`${base}/lists/${l.id}`, { method: 'DELETE' }); setEditing(null); await reload(); }}>Delete list</button>
+                <button className="ghost danger" onClick={async () => { if (!await askConfirm(`Delete the ${l.name} list?`)) return; await api(`${base}/lists/${l.id}`, { method: 'DELETE' }); setEditing(null); await reload(); }}>Delete list</button>
               </div>
             )}
             <ListCard list={l} mode="parent" onChange={() => void reload()} />

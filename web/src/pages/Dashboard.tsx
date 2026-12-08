@@ -1,3 +1,4 @@
+import { askText } from '../components/Dialogs.tsx';
 import { TradesWaitingCard } from '../components/Trades.tsx';
 import { FeelingsCard } from '../components/Feelings.tsx';
 import { HabitsWaitingCard } from '../components/Habits.tsx';
@@ -6,7 +7,7 @@ import { FamilyNiceList, HolidayReviewCard } from '../components/Holiday.tsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type QuickReward, type ReviewItem, type Summary } from '../api.ts';
-import { useApp, useLoad } from '../state.tsx';
+import { useApp, useLoad, useLive } from '../state.tsx';
 import { RaccoonAvatar } from '../components/Raccoon.tsx';
 import { Modal, ProgressBar, dayName, shortDate } from '../components/Bits.tsx';
 import { KIND_ICONS, PracticeWaitingCard, whenText } from './Doctors.tsx';
@@ -32,6 +33,8 @@ export function Dashboard() {
   const { who, home, base, toast } = useApp();
   const [queue, reloadQueue] = useLoad<ReviewItem[]>(`${base}/review`);
   const [summary, reloadSummary] = useLoad<Summary>(`${base}/summary`);
+  // New chores to review, help requests and time-outs show up without leaving the page.
+  useLive(() => Promise.all([reloadQueue(), reloadSummary()]));
   const [quick] = useLoad<QuickReward[]>(`${base}/quick-rewards`);
   const [appointments] = useLoad<{ id: string; kind: string; title: string; provider: string | null; startsAt: string; kidName: string; kidAvatar: string }[]>(`${base}/therapy/upcoming`);
   const [penalty, setPenalty] = useState<{ id: string; name: string; points: number; reason: string } | null>(null);
@@ -52,8 +55,8 @@ export function Dashboard() {
     const c = cheer && CHEERS.find((x) => x.id === cheer);
     toast(`${i.kid.name}: +${r.awarded} ${icon}${c ? ` with a ${c.icon}` : ''}`);
   });
-  const reject = (i: ReviewItem) => {
-    const note = prompt(`What should ${i.kid.name} fix? (optional)`, '');
+  const reject = async (i: ReviewItem) => {
+    const note = await askText(`What should ${i.kid.name} fix? (optional)`, { multiline: true, ok: 'Send back' });
     if (note === null) return;
     void act(() => api(`${base}/instances/${i.id}/reject`, { body: { note } }));
   };

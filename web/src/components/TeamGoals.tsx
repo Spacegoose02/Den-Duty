@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 // Family team goals: one shared goal that every kid's earned points fill, drawn as a bar split into each kid's color.
 import { useState } from 'react';
 import { api, type TeamGoal } from '../api.ts';
@@ -81,7 +82,7 @@ export function TeamGoalManager() {
             await reload();
           }} />
           <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <button className="ghost danger small" onClick={async () => { if (confirm(`Remove "${g.title}"?`)) { await api(`${base}/team-goals/${g.id}`, { method: 'DELETE' }); await reload(); } }}>Remove</button>
+            <button className="ghost danger small" onClick={async () => { if (await askConfirm(`Remove "${g.title}"?`)) { await api(`${base}/team-goals/${g.id}`, { method: 'DELETE' }); await reload(); } }}>Remove</button>
           </div>
         </div>
       ))}

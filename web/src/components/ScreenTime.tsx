@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 // Screen-time bank: the card on a kid's board (bank, start a timer, swap points) and the settings card.
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
@@ -67,7 +68,7 @@ export function KidScreenTime({ memberId, asParent, readAloud, onChange }: { mem
           {swaps.length > 0 && (
             <div className="row">
               <span className="small">{t('Swap {points}:', { points: home?.pointsName ?? 'points' })}</span>
-              {swaps.map((p) => <button key={p} disabled={busy} onClick={() => { if (asParent || confirm(t('Swap {p} {icon} for {m} minutes?', { p, icon, m: p * v.settings.perPoint }))) void run(`/kids/${memberId}/screen-time/swap`, { points: p }, t('+{n} minutes', { n: p * v.settings.perPoint })).then(() => confetti({ count: 40 })); }}>{p} {icon} → {p * v.settings.perPoint} min</button>)}
+              {swaps.map((p) => <button key={p} disabled={busy} onClick={async () => { if (asParent || await askConfirm(t('Swap {p} {icon} for {m} minutes?', { p, icon, m: p * v.settings.perPoint }))) void run(`/kids/${memberId}/screen-time/swap`, { points: p }, t('+{n} minutes', { n: p * v.settings.perPoint })).then(() => confetti({ count: 40 })); }}>{p} {icon} → {p * v.settings.perPoint} min</button>)}
             </div>
           )}
         </div>

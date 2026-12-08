@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 import { useState } from 'react';
 import { api } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
@@ -95,7 +96,7 @@ function ProviderEditor({ view, onClose, onSaved }: { view: SsoView; onClose: ()
     } catch (err) { setError((err as Error).message); }
   };
   const remove = async () => {
-    if (!confirm(`Remove ${p?.name ?? 'this provider'}? People who sign in with it will need another way in.`)) return;
+    if (!await askConfirm(`Remove ${p?.name ?? 'this provider'}? People who sign in with it will need another way in.`)) return;
     await api('/api/admin/sso', { method: 'DELETE' });
     toast('Removed');
     await onSaved();

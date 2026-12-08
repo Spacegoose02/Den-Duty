@@ -1,7 +1,8 @@
+import { askConfirm, tell } from '../components/Dialogs.tsx';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.ts';
-import { useApp, useLoad } from '../state.tsx';
+import { useApp, useLoad, useLive } from '../state.tsx';
 import { RaccoonAvatar } from '../components/Raccoon.tsx';
 import { Modal, ProgressBar, shortDate } from '../components/Bits.tsx';
 import { LineChart } from '../components/Charts.tsx';
@@ -132,7 +133,7 @@ export function AppointmentForm({ onSave, onClose, areasOff, initial, initialRep
   const save = () => {
     if (inSeries && scope === 'one') return onSave({ ...a, scope: 'one' });
     const repeat = repeatRule(rep);
-    if (repeat?.endDate && repeat.endDate < a.startsAt.slice(0, 10)) return Promise.resolve(alert('The repeat has to end on or after this visit.'));
+    if (repeat?.endDate && repeat.endDate < a.startsAt.slice(0, 10)) return tell('The repeat has to end on or after this visit.');
     return onSave({ ...a, repeat, ...(inSeries ? { scope: 'following' as const } : {}) });
   };
   return (
@@ -173,10 +174,10 @@ export function AppointmentForm({ onSave, onClose, areasOff, initial, initialRep
           </div>
         )}
         <div className="row">
-          {onDelete && !inSeries && <button type="button" className="ghost danger" onClick={() => { if (confirm('Delete this appointment?')) void onDelete('one'); }}>Delete</button>}
+          {onDelete && !inSeries && <button type="button" className="ghost danger" onClick={async () => { if (await askConfirm('Delete this appointment?')) void onDelete('one'); }}>Delete</button>}
           {onDelete && inSeries && <>
-            <button type="button" className="ghost danger" onClick={() => { if (confirm('Delete just this visit?')) void onDelete('one'); }}>Delete this visit</button>
-            <button type="button" className="ghost danger" onClick={() => { if (confirm('Delete this visit and every later one? Visits marked done stay.')) void onDelete('following'); }}>Delete this and later</button>
+            <button type="button" className="ghost danger" onClick={async () => { if (await askConfirm('Delete just this visit?')) void onDelete('one'); }}>Delete this visit</button>
+            <button type="button" className="ghost danger" onClick={async () => { if (await askConfirm('Delete this visit and every later one? Visits marked done stay.')) void onDelete('following'); }}>Delete this and later</button>
           </>}
           <span className="spacer" /><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={!a.title.trim() || !a.startsAt}>Save</button></div>
       </form>
@@ -233,7 +234,7 @@ function GoalCard({ goal, color, onChange, base }: { goal: TGoal; color: string;
         {goal.status === 'active' && <button className="ghost" onClick={() => void run(() => api(goalUrl(base, goal.id), { method: 'PATCH', body: { status: 'paused' } }))}>Pause</button>}
         {goal.status !== 'active' && <button className="ghost" onClick={() => void run(() => api(goalUrl(base, goal.id), { method: 'PATCH', body: { status: 'active' } }))}>Make active</button>}
         <span className="spacer" />
-        <button className="ghost danger" onClick={() => { if (confirm(`Delete “${goal.title}” and its notes?`)) void run(() => api(goalUrl(base, goal.id), { method: 'DELETE' })); }}>Delete</button>
+        <button className="ghost danger" onClick={async () => { if (await askConfirm(`Delete “${goal.title}” and its notes?`)) void run(() => api(goalUrl(base, goal.id), { method: 'DELETE' })); }}>Delete</button>
       </div>
     </div>
   );
@@ -458,6 +459,7 @@ function FollowUpModal({ appt, url, goals, notesUrl, onClose, onSaved }: {
 export function PracticeWaitingCard({ kidId, onChange }: { kidId?: string; onChange?: () => Promise<void> }) {
   const { base, toast, home } = useApp();
   const [list, reload] = useLoad<PracticeWaiting[]>(`${base}/therapy/practice-requests`, [base]);
+  useLive(reload);
   const shown = (list ?? []).filter((p) => !kidId || p.memberId === kidId);
   if (!shown.length) return null;
   const act = async (id: string, action: 'approve' | 'reject') => {
@@ -597,7 +599,7 @@ export function Doctors() {
                 <span className={`pill${a.status === 'done' ? ' ok' : a.status === 'scheduled' ? ' warn' : ''}`}>{a.status === 'scheduled' ? 'not marked' : a.status}</span>
                 {a.status === 'scheduled' && <button className="ghost" onClick={() => setFollowUp(a)}>Done</button>}
                 {a.status === 'scheduled' && <button className="ghost" onClick={() => void run(() => api(apptUrl(a.id), { method: 'PATCH', body: { status: 'missed' } }))}>Missed</button>}
-                <button className="ghost danger" onClick={() => { if (confirm('Delete this appointment?')) void run(() => api(apptUrl(a.id), { method: 'DELETE' })); }}>✕</button>
+                <button className="ghost danger" onClick={async () => { if (await askConfirm('Delete this appointment?')) void run(() => api(apptUrl(a.id), { method: 'DELETE' })); }}>✕</button>
               </div>
             ))}
           </section>
@@ -633,7 +635,7 @@ export function Doctors() {
                   <div>{n.body}</div>
                   <div className="small muted">{shortDate(n.date)}{n.by && ` · ${n.by}`}{n.goalTitle && ` · ${n.goalTitle}`}{n.progress != null && ` · ${n.progress}%`}</div>
                 </div>
-                <button className="ghost danger" onClick={() => { if (confirm('Delete this note?')) void run(() => api(`${base}/therapy/notes/${n.id}`, { method: 'DELETE' })); }}>✕</button>
+                <button className="ghost danger" onClick={async () => { if (await askConfirm('Delete this note?')) void run(() => api(`${base}/therapy/notes/${n.id}`, { method: 'DELETE' })); }}>✕</button>
               </div>
             ))}
           </section>

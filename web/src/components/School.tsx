@@ -1,3 +1,4 @@
+import { askConfirm } from './Dialogs.tsx';
 // School work: homework, tests and projects with due dates. The due list on a kid's board, the parent's editor, the
 // "School this week" card on the parent home, and the lines on the calendar.
 import { useState } from 'react';
@@ -186,7 +187,7 @@ export function SchoolForm({ memberId, item, kids, onClose, onDone }: {
         </label>
         {existing && d.kind === 'test' && <label className="row">Score <input placeholder="92% or 18/20" value={d.score} onChange={(e) => setD({ ...d, score: e.target.value })} style={{ maxWidth: 160 }} /></label>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
-          {existing && <button type="button" className="ghost danger" onClick={() => confirm(`Remove ${existing.title}?`) && void api(`${base}/school/${existing.id}`, { method: 'DELETE' }).then(onDone)}>Remove</button>}
+          {existing && <button type="button" className="ghost danger" onClick={async () => await askConfirm(`Remove ${existing.title}?`) && void api(`${base}/school/${existing.id}`, { method: 'DELETE' }).then(onDone)}>Remove</button>}
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary" disabled={!d.title.trim() || !d.dueDate || !kid}>Save</button>
         </div>
