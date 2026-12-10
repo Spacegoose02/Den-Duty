@@ -27,6 +27,32 @@ A seasonal layer for kid boards and the family wall, after [Nordpol Card](https:
 
 The family wall shows the countdown next to the cams, and the sleigh takes over on the big night.
 
+| | |
+| :---: | :---: |
+| <img src="screenshots/holiday/wall.png" width="380" alt="Family wall with the countdown and cams"><br>Family wall | <img src="screenshots/holiday/kid-board.png" width="380" alt="A kid's board in holiday mode"><br>Kid board with the elf of the day |
+| <img src="screenshots/holiday/sleigh.png" width="380" alt="Sleigh tracker"><br>Where is Santa? | <img src="screenshots/holiday/cams.png" width="380" alt="North Pole cams"><br>North Pole cams |
+
+## Nice and naughty points
+
+Grown-ups can nudge the nice meter by hand, on top of what the ledger already says.
+
+- **😈 Naughty points**: tap 😈 on a kid's Nice list card, or on the family **Nice list** card on the parent home, pick
+  1 to 10 and add a reason if you like. The reason shows in the kid's 📜 Elf log. They lower only the nice meter: the
+  kid's points balance, allowance and stats don't change.
+- **😇 Nice points**: the same the other way, +1 to +10, lifting the meter for two weeks.
+- **Taking one back**: tap ✕ next to it in the family Elf log.
+- **Naughty list cutoff**: Settings → Holiday mode → Nice list → **Naughty list below** (35 by default; 0 turns the
+  naughty list off). A kid under the cutoff gets a red **😈 Naughty** badge, a "Naughty list" card title and a 😈 pin on
+  the meter; everyone else gets a green **😇 Nice** badge. A thin line on each meter marks the cutoff, and the family
+  wall says "Naughty list" too.
+- **Locked cams**: a kid under the cutoff sees **🔒 North Pole cams** on their board, with how many nice points it
+  takes to open them again.
+
+| | |
+| :---: | :---: |
+| <img src="screenshots/holiday/family-nice-list.png" width="380" alt="Family nice list card"><br>Family nice list | <img src="screenshots/holiday/naughty-points.png" width="300" alt="Taking naughty points off the meter"><br>Giving naughty points |
+| <img src="screenshots/holiday/naughty-list.png" width="380" alt="A kid on the naughty list"><br>On the naughty list | <img src="screenshots/holiday/cams-locked.png" width="380" alt="North Pole cams locked"><br>Cams locked |
+
 ## The cam videos
 
 The scenes are AI-generated clips that Nordpol Card's author shares for personal family dashboards. They are **not**

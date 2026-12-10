@@ -6,6 +6,61 @@
 
 Den Duty is the sibling of [Nighttime Ninja](https://github.com/Spacegoose02/Nighttime-Ninja) (the kitchen manager) and shares its setup, sign-in and look.
 
+**Contents:** [Screenshots](#screenshots) · [What it does](#what-it-does) · [Quick start with Docker](#quick-start-with-docker) · [Settings](#settings) · [How points work](#how-points-work) · [Putting it on the internet](#putting-it-on-the-internet) · [Apps](#apps) · [Home Assistant](#home-assistant) · [API](#api) · [Development](#development) · [Privacy](#privacy) · [Guides](#guides)
+
+## Screenshots
+
+Click any picture for the full size.
+
+### For kids
+
+| | | |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/top-features/kidboard.png"><img src="docs/screenshots/top-features/kidboard.png" width="260" alt="A kid's board"></a><br>**Kid board**: chores, goals, routines and the den message | <a href="docs/screenshots/top-features/routine-player.png"><img src="docs/screenshots/top-features/routine-player.png" width="260" alt="Routine player"></a><br>**Routine player**: one big step at a time | <a href="docs/screenshots/top-features/allowance.png"><img src="docs/screenshots/top-features/allowance.png" width="260" alt="Allowance jars"></a><br>**Allowance**: Spend, Save and Give jars |
+| <a href="docs/screenshots/rewards-shop.png"><img src="docs/screenshots/rewards-shop.png" width="260" alt="Rewards shop"></a><br>**Rewards shop** | <a href="docs/screenshots/family-goal.png"><img src="docs/screenshots/family-goal.png" width="260" alt="Family goal bar"></a><br>**Family goal**: everyone's share in their color | <a href="docs/screenshots/parents/kid-list.png"><img src="docs/screenshots/parents/kid-list.png" width="260" alt="A kid's grocery list"></a><br>**Lists and grocery requests** |
+| <a href="docs/screenshots/school-math/school-kid.png"><img src="docs/screenshots/school-math/school-kid.png" width="260" alt="School work on a kid's board"></a><br>**School work**: what's due | <a href="docs/screenshots/school-math/way-hops.png"><img src="docs/screenshots/school-math/way-hops.png" width="260" alt="Math facts helper, frog hops"></a><br>**Math facts helper**: one fact, many ways | <a href="docs/screenshots/learning/question.png"><img src="docs/screenshots/learning/question.png" width="260" alt="A Learning time question"></a><br>**Learning time**: a few questions a day |
+
+### For parents
+
+| | | |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/parents/home.png"><img src="docs/screenshots/parents/home.png" width="260" alt="Parent home"></a><br>**Parent home**: review queue and every kid at a glance | <a href="docs/screenshots/top-features/chore-editor.png"><img src="docs/screenshots/top-features/chore-editor.png" width="260" alt="Chore editor"></a><br>**Chore editor**: schedules, due times, turns | <a href="docs/screenshots/photo-review.png"><img src="docs/screenshots/photo-review.png" width="260" alt="Photo proof in the review queue"></a><br>**Photo proof and cheers** |
+| <a href="docs/screenshots/top-features/recap.png"><img src="docs/screenshots/top-features/recap.png" width="260" alt="Weekly recap"></a><br>**Weekly recap** | <a href="docs/screenshots/parents/weekly-archive.png"><img src="docs/screenshots/parents/weekly-archive.png" width="260" alt="Weekly archive with charts"></a><br>**Stats and weekly archive** | <a href="docs/screenshots/parents/parent-duty.png"><img src="docs/screenshots/parents/parent-duty.png" width="260" alt="Parent Duty board"></a><br>**Parent Duty** |
+| <a href="docs/screenshots/ask/judge.png"><img src="docs/screenshots/ask/judge.png" width="260" alt="Judge Trash Panda"></a><br>**Ask page**: Judge Trash Panda settles it | <a href="docs/screenshots/school-math/math-parent.png"><img src="docs/screenshots/school-math/math-parent.png" width="260" alt="Math facts parent view"></a><br>**Math facts**: the fact garden | <a href="docs/screenshots/learning/parent.png"><img src="docs/screenshots/learning/parent.png" width="260" alt="Learning time parent view"></a><br>**Learning time**: skills by subject |
+| <a href="docs/screenshots/parents/lists.png"><img src="docs/screenshots/parents/lists.png" width="260" alt="Shared family lists"></a><br>**Shared family lists** | <a href="docs/screenshots/parents/themes.png"><img src="docs/screenshots/parents/themes.png" width="260" alt="Some of the themes"></a><br>**27 themes** | <a href="docs/screenshots/parents/phone-more.png"><img src="docs/screenshots/parents/phone-more.png" width="160" alt="The parent app on a phone"></a><br>**On a phone** |
+
+### Doctors and health (parents only)
+
+| | | |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/doctors-appointments.png"><img src="docs/screenshots/doctors-appointments.png" width="260" alt="Doctors appointments"></a><br>**Appointments, goals and progress** | <a href="docs/screenshots/doctors-meds.png"><img src="docs/screenshots/doctors-meds.png" width="260" alt="Medicines"></a><br>**Medicines** | <a href="docs/screenshots/doctors-health.png"><img src="docs/screenshots/doctors-health.png" width="260" alt="Health card"></a><br>**Health card** |
+| <a href="docs/screenshots/doctors-log.png"><img src="docs/screenshots/doctors-log.png" width="260" alt="Mood and behavior log"></a><br>**Log** of mood, behavior, symptoms, sleep | <a href="docs/screenshots/doctors-kid-practice.png"><img src="docs/screenshots/doctors-kid-practice.png" width="260" alt="Kid practice mode"></a><br>**Kid practice mode** | <a href="docs/screenshots/doctors-summary.png"><img src="docs/screenshots/doctors-summary.png" width="260" alt="Visit summary"></a><br>**Visit summary** and [share links](docs/screenshots/doctors-share.png) |
+
+### Family wall
+
+| | | |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/wall/family-wall.png"><img src="docs/screenshots/wall/family-wall.png" width="260" alt="Family wall"></a><br>**Family wall** on the tablet | <a href="docs/screenshots/wall-extras/wall-drawing.png"><img src="docs/screenshots/wall-extras/wall-drawing.png" width="260" alt="Drawing board"></a><br>**Drawing board** | <a href="docs/screenshots/wall-extras/screensaver.png"><img src="docs/screenshots/wall-extras/screensaver.png" width="260" alt="The Den Daily screensaver"></a><br>**Screensaver: The Den Daily** |
+
+### Home map
+
+| | | |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/home-map/map-inked.png"><img src="docs/screenshots/home-map/map-inked.png" width="260" alt="Home map, inked look"></a><br>**Inked** | <a href="docs/screenshots/home-map/map-arcade.png"><img src="docs/screenshots/home-map/map-arcade.png" width="260" alt="Home map, arcade look"></a><br>**Arcade** | <a href="docs/screenshots/home-map/map-bunker.png"><img src="docs/screenshots/home-map/map-bunker.png" width="260" alt="Home map, fallout-shelter look"></a><br>**Fallout shelter** |
+
+### Holiday mode 🎄
+
+| | | |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/holiday/wall.png"><img src="docs/screenshots/holiday/wall.png" width="260" alt="Holiday family wall"></a><br>**Countdown and North Pole cams** | <a href="docs/screenshots/holiday/kid-board.png"><img src="docs/screenshots/holiday/kid-board.png" width="260" alt="Holiday kid board"></a><br>**Elf of the day and nice list** | <a href="docs/screenshots/holiday/sleigh.png"><img src="docs/screenshots/holiday/sleigh.png" width="260" alt="Sleigh tracker"></a><br>**Sleigh tracker** |
+| <a href="docs/screenshots/holiday/family-nice-list.png"><img src="docs/screenshots/holiday/family-nice-list.png" width="260" alt="Family nice list"></a><br>**Family nice list** | <a href="docs/screenshots/holiday/naughty-points.png"><img src="docs/screenshots/holiday/naughty-points.png" width="260" alt="Giving naughty points"></a><br>**Nice and naughty points** | <a href="docs/screenshots/holiday/naughty-list.png"><img src="docs/screenshots/holiday/naughty-list.png" width="260" alt="Naughty list on a kid's board"></a><br>**Naughty list** cutoff |
+
+### Settings
+
+| | | |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/settings/home.png"><img src="docs/screenshots/settings/home.png" width="260" alt="Settings, Home tab"></a><br>**Tabs** for Home, Family, Points, Apps | <a href="docs/screenshots/settings/find.png"><img src="docs/screenshots/settings/find.png" width="260" alt="Settings find box"></a><br>**Find** any setting | <a href="docs/screenshots/settings/apps.png"><img src="docs/screenshots/settings/apps.png" width="260" alt="Settings, Apps tab"></a><br>**Apps**: linked services |
+
 ## What it does
 
 - **Homes with parents and kids.** Parents have accounts; kids get a profile with an **animal-friend avatar** (raccoon, fox, panda, bunny, kitty, bear, puppy, koala or tiger, in one of 14 outfits), a color, an optional **4-digit PIN** and an optional **birthday**. The age updates itself, tailors chore ideas, and gives kids under 6 a picture-first board.
@@ -69,6 +124,7 @@ Den Duty is the sibling of [Nighttime Ninja](https://github.com/Spacegoose02/Nig
 - **Math facts helper** (🧮): for kids who find multiplication and division facts hard to remember. Any fact is shown different ways: a memory trick (the 9s finger trick, doubles, fives as half of tens, rhymes like “6 and 8 went on a date… 48”), equal groups with sharing for division, an array you can turn around, frog hops on a number line, breaking it apart into easier facts, its fact family, a story with the kid's name, or Rocky (AI) explaining it another way. A few gentle “remember cards” a day bring back the facts they miss, with no timer. Parents pick the tables and see the fact garden, tricky facts, and which ways help their kid most.
 - **Learning time** (🎓): a few quick questions a day at each kid's grade, lined up with the Virginia Standards of Learning (pre-K uses Virginia's Foundation Blocks). Math, reading and words, science, and history: 4th grade includes Virginia Studies (the five regions, Jamestown, the Revolution in Virginia). A **Talk & play** level has tap-the-picture questions for kids working on speech, read out loud. Big answer buttons, a second try after a miss, then the answer and why. Skills a kid misses come up more often. The grade is a per-kid setting (or by age, with Virginia's Sept 30 kindergarten cutoff) and moves up by itself each July. Parents see days practiced, right-the-first-time by subject, skill stars and what needs practice.
 - **Holiday mode** (🎄, off by default): turn it on now or between two dates and every board and the family wall get a Christmas countdown with snow, an **elf of the day** with a joke and a small kind task kids tick off for points (checked by a grown-up), a **nice list** meter read from the points ledger, a **sleigh tracker** that follows Santa across the world to your house on the big night, and the **North Pole cams**. After [Nordpol Card](https://github.com/DKAnord/nordpol-card) by DKAnord (MIT); the cam scenes stream from its release and are never copied in. See [docs/holiday.md](docs/holiday.md).
+- **Nice and naughty points** (with Holiday mode): a grown-up taps 😇 or 😈 on a kid's Nice list card (or the family **Nice list** card on the parent home) to add or take off 1 to 10 points on the nice meter, with an optional reason the kid sees in their 📜 Elf log. They only move the meter, never the kid's points, allowance or stats, and can be taken back. Below the **naughty list cutoff** (35 by default, 0 turns it off) a kid gets a 😈 Naughty badge and the North Pole cams lock until they earn enough nice points; everyone else gets a 😇 Nice badge. See [docs/holiday.md](docs/holiday.md#nice-and-naughty-points).
 - **Practice and habits**: reading, instruments, homework and other habits with a timer, a weekly target and points.
 - **Screen-time bank**: approved chores earn minutes, kids can swap points for more, and a timed session counts down on the board with daily and bank limits; Home Assistant can switch the TV or console off when time's up. See [docs/screen-time.md](docs/screen-time.md).
 - **Feelings check-in**: kids tap how they feel each day (and why, if they like); parents see the week and can get a buzz for hard feelings.
@@ -153,6 +209,8 @@ Your server has a public **download page** at `/download` (linked from the sign-
 
 Both apps are thin wrappers around your server's web app (`apps/launcher`, `apps/desktop`, `web/capacitor.config.ts`), so they always match the server version.
 
+<a href="docs/screenshots/parents/download.png"><img src="docs/screenshots/parents/download.png" width="420" alt="The /download page"></a>
+
 Building them yourself:
 
 ```bash
@@ -187,6 +245,8 @@ Den Duty has a public API at `/api/v1` for your own apps, dashboards and scripts
 
 The reference is at `/api-docs` on your server (the OpenAPI file is `/api/v1/openapi.json`).
 
+<a href="docs/screenshots/parents/api-docs.png"><img src="docs/screenshots/parents/api-docs.png" width="420" alt="The API reference page"></a>
+
 ```bash
 curl -H "Authorization: Bearer $DEN_DUTY_TOKEN" http://YOUR-SERVER:8080/api/v1/homes/YOUR-HOME-ID/instances?status=submitted
 ```
@@ -216,6 +276,17 @@ npm run typecheck
 | `docs/` | Home Assistant, single sign-on, Google sign-in and branding notes. |
 | `unraid/` | Unraid Community Applications template. |
 
+
+## Guides
+
+- [Holiday mode](docs/holiday.md), with nice and naughty points
+- [Home Assistant](docs/home-assistant.md) and [voice](docs/voice.md)
+- [Calendar sync](docs/calendar-sync.md)
+- [Screen-time bank](docs/screen-time.md)
+- [Read-aloud voices](docs/read-aloud.md)
+- [BookBandit link](docs/bookbandit.md)
+- [Google sign-in](docs/google-sign-in.md) and [single sign-on](docs/single-sign-on.md)
+- [Release notes](docs/releases/)
 
 ## Privacy
 
