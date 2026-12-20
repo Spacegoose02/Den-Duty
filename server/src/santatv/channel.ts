@@ -13,7 +13,7 @@ import { homeWeather, weatherLink } from '../routes/weather.ts';
 import { sleighRoute, type SleighRoute } from '../../../shared/holiday.ts';
 import { isLang, type Lang } from '../../../shared/languages.ts';
 import {
-  PRACTICE_STRETCH, WEATHER_THEMES, cityMatches, clipWindow, playsNow, sleighWeatherLine, stopLabel, weatherBreakDue, weatherStreamUrl, type SantaTvSettings,
+  CRAWL_SPEEDS, PRACTICE_STRETCH, WEATHER_THEMES, cityMatches, clipWindow, playsNow, sleighWeatherLine, stopLabel, weatherBreakDue, weatherStreamUrl, type SantaTvSettings,
 } from '../../../shared/santatv.ts';
 import { H, W, scene, type FrameInput } from './frames.ts';
 import { Picture, over } from './picture.ts';
@@ -52,6 +52,8 @@ export class Channel {
   private t0 = 0;
   private written = 0;
   private last: Buffer = Buffer.alloc(FRAME);
+  /** The last picture was the tracker's (so the crawl can slide on over it). */
+  private lastTracker = false;
   private picture = new Picture();
   private ctx: Ctx | null = null;
   private ctxAt = 0;
@@ -259,10 +261,10 @@ export class Channel {
   }
 
   private input(ctx: Ctx, now: Date): FrameInput {
-    return { route: ctx.route, now, timeZone: ctx.timeZone, lang: ctx.lang, practice: ctx.s.practice, weather: this.weatherLine };
+    return { route: ctx.route, now, timeZone: ctx.timeZone, lang: ctx.lang, practice: ctx.s.practice, weather: this.weatherLine, news: ctx.s.news };
   }
 
-  /** The next picture: a clip's, or the tracker's (drawn at 10 a second, so every other frame repeats). */
+  /** The next picture: a clip's, or the tracker's (drawn at 10 a second; in between, only the crawl moves on). */
   private async frame(): Promise<Buffer> {
     const ctx = this.context();
     const nowMs = Date.now();
@@ -278,13 +280,16 @@ export class Channel {
         if (c.frames.length < 10) c.dec.stdout.resume();
         const strip = await this.picture.stripLayer(f, sec, { title: c.p.title, city: c.p.city || undefined, weather: !!c.p.weather });
         over(pic, strip.pixels);
+        this.lastTracker = false;
         return pic;
       }
       // Still waiting for the clip's first picture: keep the tracker going.
       if (c.first != null) return this.last;
     }
-    if (this.written % 2 === 1) return this.last;
-    return this.picture.tracker(f, sec);
+    if (this.written % 2 === 1 && this.lastTracker) return this.picture.slideCrawl(this.last, this.written * CRAWL_SPEEDS[ctx.s.crawlSpeed].step) ?? this.last;
+    const pic = await this.picture.tracker(f, sec, this.written * CRAWL_SPEEDS[ctx.s.crawlSpeed].step);
+    this.lastTracker = true;
+    return pic;
   }
 
   /** Decides what's on: the tracker, the next clip in the rotation, or a city's clip when Santa lands there. */

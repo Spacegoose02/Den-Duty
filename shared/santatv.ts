@@ -45,7 +45,20 @@ export interface SantaTvSettings {
   weatherEvery: number;
   /** How long a weather break lasts, in seconds. */
   weatherSec: number;
+  /** The family's own lines for the Elf News crawl, shown with the built-in ones. */
+  news: string[];
+  /** How fast the Elf News crawl slides across the screen. */
+  crawlSpeed: CrawlSpeed;
 }
+
+export type CrawlSpeed = 'slow' | 'normal' | 'fast';
+/** Pixels the crawl moves each frame (20 a second) at each speed. */
+export const CRAWL_SPEEDS: Record<CrawlSpeed, { label: string; step: number }> = {
+  slow: { label: 'Slow', step: 4 }, normal: { label: 'Normal', step: 6 }, fast: { label: 'Fast', step: 9 },
+};
+const isCrawlSpeed = (v: unknown): v is CrawlSpeed => typeof v === 'string' && Object.hasOwn(CRAWL_SPEEDS, v);
+export const MAX_NEWS = 20;
+export const NEWS_LEN = 140;
 
 /** Weather Scout's channels, one per look (its /channel/live/<id>/index.m3u8). */
 export const WEATHER_THEMES = {
@@ -58,7 +71,7 @@ const isWeatherTheme = (v: unknown): v is WeatherTheme => typeof v === 'string' 
 
 export const SANTA_TV_DEFAULTS: Omit<SantaTvSettings, 'token'> = {
   on: false, every: 45, clipSec: 12, radioUrl: '', practice: true, clips: [],
-  weather: true, weatherTheme: 'christmas', weatherEvery: 3, weatherSec: 20,
+  weather: true, weatherTheme: 'christmas', weatherEvery: 3, weatherSec: 20, news: [], crawlSpeed: 'normal',
 };
 
 export const MAX_CLIPS = 60;
@@ -102,6 +115,8 @@ export function cleanSantaTv(raw: unknown, token: string): SantaTvSettings {
     weatherTheme: isWeatherTheme(b.weatherTheme) ? b.weatherTheme : d.weatherTheme,
     weatherEvery: int(b.weatherEvery, 1, 10, d.weatherEvery),
     weatherSec: int(b.weatherSec, 10, 60, d.weatherSec),
+    news: (Array.isArray(b.news) ? b.news : []).map((l) => text(l, NEWS_LEN).replace(/\s+/g, ' ')).filter(Boolean).slice(0, MAX_NEWS),
+    crawlSpeed: isCrawlSpeed(b.crawlSpeed) ? b.crawlSpeed : d.crawlSpeed,
   };
 }
 

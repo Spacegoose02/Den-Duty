@@ -139,6 +139,8 @@ export interface FrameInput {
   practice: boolean;
   /** The weather line for the crawl (from Weather Scout), when the home has it linked. */
   weather?: string | null;
+  /** The family's own Elf News lines. */
+  news?: string[];
 }
 
 /** What the screen is showing right now, worked out once and shared by the tracker and the clip strip. */
@@ -304,11 +306,11 @@ export function slowSvg(f: FrameInput, sec: number, sc: Scene, cam: Camera): str
     if (!after) {
       // The workshop status bars, over the southern ocean.
       const q = Math.max(0.03, Math.min(0.995, 1 - Math.max(0, route.homeT - m.min) / (53 * 1440)));
-      const values = [20 + 79 * q, 35 + 64 * Math.min(1, q * 1.2), 50 + 49 * q, 10 + 88 * q * q, 5 + 94 * q].map(Math.round);
-      panels += `<rect x="24" y="${MAP_Y + 290}" width="430" height="206" rx="16" fill="#081024" fill-opacity=".82" stroke="#ffd878" stroke-opacity=".35"/>
-<text x="44" y="${MAP_Y + 322}" font-size="18" font-weight="bold" fill="#ffd878" letter-spacing="1">NORTH POLE WORKSHOP</text>`;
+      const values = [20 + 79 * q, 35 + 64 * Math.min(1, q * 1.2), 50 + 49 * q, 10 + 88 * q * q, 5 + 94 * q, 45 + 54 * q].map(Math.round);
+      panels += `<rect x="24" y="${MAP_Y + 258}" width="430" height="238" rx="16" fill="#081024" fill-opacity=".82" stroke="#ffd878" stroke-opacity=".35"/>
+<text x="44" y="${MAP_Y + 290}" font-size="18" font-weight="bold" fill="#ffd878" letter-spacing="1">NORTH POLE WORKSHOP</text>`;
       text.rows.forEach((r, i) => {
-        const y = MAP_Y + 350 + i * 32;
+        const y = MAP_Y + 318 + i * 32;
         panels += `<text x="44" y="${y + 5}" font-size="16" fill="#fff">${esc(plain(r))}</text>
 <rect x="250" y="${y - 7}" width="140" height="12" rx="6" fill="#fff" fill-opacity=".15"/><rect x="250" y="${y - 7}" width="${(1.4 * values[i]).toFixed(1)}" height="12" rx="6" fill="#ffd878"/>
 <text x="434" y="${y + 5}" font-size="15" font-weight="bold" fill="#fff" text-anchor="end">${values[i]}%</text>`;
@@ -337,6 +339,7 @@ export function crawlText(f: FrameInput, sc: Scene): string {
   return [
     ...(recent.length ? [`Just visited: ${recent.join(', ')}`] : []),
     plain(hourly),
+    ...(f.news ?? []).map(plain),
     ...(f.weather ? [plain(f.weather)] : []),
     sc.tag === 'PRACTICE FLIGHT' ? 'This is a practice flight. The real one is on the night before Christmas!' : 'Rudolph: shining bright',
     `${R.length - 2} places tonight, each one around ${eta} local time`,

@@ -17,10 +17,10 @@ async function render(svg: string): Promise<Img> {
 }
 
 /** Draws premultiplied RGBA `src` over `dst` (same size), skipping clear pixels four bytes at a time. */
-export function over(dst: Buffer, src: Buffer): void {
+export function over(dst: Buffer, src: Buffer, from = 0, to = src.length >> 2): void {
   const s32 = new Uint32Array(src.buffer, src.byteOffset, src.length >> 2);
   const d32 = new Uint32Array(dst.buffer, dst.byteOffset, dst.length >> 2);
-  for (let p = 0; p < s32.length; p++) {
+  for (let p = from; p < to; p++) {
     const v = s32[p];
     if (v === 0) continue;
     const i = p << 2;
@@ -33,6 +33,9 @@ export function over(dst: Buffer, src: Buffer): void {
   }
 }
 
+/** The crawl's top row and height. */
+const CRAWL_Y = 684, CRAWL_H = 36;
+
 const routeKey = (r: SleighRoute) => `${r.night}|${r.homeName}|${r.homeT}|${r.stops.length}`;
 
 export class Picture {
@@ -41,6 +44,8 @@ export class Picture {
   private slow: { key: string; img: Promise<Img> } | null = null;
   private strip: { key: string; img: Promise<Img> } | null = null;
   private crawl: { text: string; img: Promise<Img> } | null = null;
+  /** The layers of the last tracker picture, so the crawl can slide on between full redraws. */
+  private layers: { crawl: Img; slow: Img; fast: Img } | null = null;
 
   private async background(): Promise<Img> {
     this.bg ??= await render(backgroundSvg());
@@ -58,8 +63,11 @@ export class Picture {
     return m;
   }
 
-  /** One tracker frame (RGBA, opaque). `sec` drives the animation. */
-  async tracker(f: FrameInput, sec: number): Promise<Buffer> {
+  /**
+   * One tracker frame (RGBA, opaque). `sec` drives the animation; `crawlAt` (pixels, from the frame's number in the
+   * stream) places the crawl, so it moves the same distance every frame however late the frame was drawn.
+   */
+  async tracker(f: FrameInput, sec: number, crawlAt = Math.floor(sec * 120)): Promise<Buffer> {
     const sc = scene(f);
     const cam = camera(sc);
     const slowKey = `${Math.floor(f.now.getTime() / 1000)}|${routeKey(f.route)}|${sc.tag}|${cam.follow}`;
@@ -83,19 +91,24 @@ export class Picture {
         x += n;
       }
     }
-    // The crawl, slid along at 110 px a second.
-    const cx = Math.floor((sec * 110) % crawl.width);
-    for (let y = 0; y < 36; y++) {
-      let x = 0;
-      while (x < W) {
-        const sx = (cx + x) % crawl.width;
-        const n = Math.min(W - x, crawl.width - sx);
-        crawl.pixels.copy(out, ((684 + y) * W + x) * 4, (y * crawl.width + sx) * 4, (y * crawl.width + sx + n) * 4);
-        x += n;
-      }
-    }
+    paintCrawl(out, crawl, crawlAt % crawl.width);
     over(out, slow.pixels);
     over(out, fast.pixels);
+    this.layers = { crawl, slow, fast };
+    return out;
+  }
+
+  /**
+   * The last tracker picture with only the crawl moved on to `crawlAt`: cheap enough for every frame, so the crawl
+   * glides at the full frame rate while the rest is redrawn at half of it.
+   */
+  slideCrawl(last: Buffer, crawlAt: number): Buffer | null {
+    const l = this.layers;
+    if (!l || last.length !== W * H * 4) return null;
+    const out = Buffer.from(last);
+    paintCrawl(out, l.crawl, crawlAt % l.crawl.width);
+    over(out, l.slow.pixels, CRAWL_Y * W, (CRAWL_Y + CRAWL_H) * W);
+    over(out, l.fast.pixels, CRAWL_Y * W, (CRAWL_Y + CRAWL_H) * W);
     return out;
   }
 
@@ -104,6 +117,19 @@ export class Picture {
     const key = `${Math.floor(f.now.getTime() / 1000)}|${clip.title}|${clip.city ?? ''}|${!!clip.weather}`;
     if (this.strip?.key !== key) this.strip = { key, img: render(clip.weather ? weatherStripSvg(f, sec) : clipStripSvg(f, sec, clip)) };
     return this.strip.img;
+  }
+}
+
+/** Copies the crawl strip into the picture, starting `cx` pixels along it (and wrapping round). */
+function paintCrawl(out: Buffer, crawl: Img, cx: number): void {
+  for (let y = 0; y < CRAWL_H; y++) {
+    let x = 0;
+    while (x < W) {
+      const sx = (cx + x) % crawl.width;
+      const n = Math.min(W - x, crawl.width - sx);
+      crawl.pixels.copy(out, ((CRAWL_Y + y) * W + x) * 4, (y * crawl.width + sx) * 4, (y * crawl.width + sx + n) * 4);
+      x += n;
+    }
   }
 }
 

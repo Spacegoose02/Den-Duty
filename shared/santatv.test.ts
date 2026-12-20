@@ -71,6 +71,17 @@ test('santa tv: clips can be for before Christmas Eve, the night itself, or both
   assert.equal(playsNow('any', true) && playsNow('any', false), true);
 });
 
+test('santa tv: the family can add Elf News lines and pick the crawl speed', () => {
+  const d = cleanSantaTv({}, 't'.repeat(24));
+  assert.deepEqual(d.news, []);
+  assert.equal(d.crawlSpeed, 'normal');
+  const s = cleanSantaTv({ news: ['  Bedtime   is 8!  ', '', 42, 'x'.repeat(300), ...Array(30).fill('more')], crawlSpeed: 'fast' }, 't'.repeat(24));
+  assert.equal(s.news[0], 'Bedtime is 8!');
+  assert.equal(s.news[1].length, 140, 'long lines are cut');
+  assert.equal(s.news.length, 20, 'blank lines dropped, twenty at most');
+  assert.equal(cleanSantaTv({ crawlSpeed: 'warp' }, 't'.repeat(24)).crawlSpeed, 'normal');
+});
+
 test('santa tv: weather breaks tune in to Weather Scout\'s channel', () => {
   const d = cleanSantaTv({}, 't'.repeat(24));
   assert.equal(d.weather, true);

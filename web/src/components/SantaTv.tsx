@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { askConfirm } from './Dialogs.tsx';
 import { api } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
-import { WEATHER_THEMES, type ClipWhen, type SantaClip, type SantaTvSettings, type WeatherTheme } from '../../../shared/santatv.ts';
+import { CRAWL_SPEEDS, MAX_NEWS, NEWS_LEN, WEATHER_THEMES, type ClipWhen, type CrawlSpeed, type SantaClip, type SantaTvSettings, type WeatherTheme } from '../../../shared/santatv.ts';
 
 const GROUPS: { when: ClipWhen; title: string; about: string }[] = [
   { when: 'before', title: '🎄 Before Christmas Eve', about: 'Play during the countdown and the practice flights.' },
@@ -166,6 +166,27 @@ export function SantaTvCard() {
               channel (Rocky's Christmas) between clips.
             </p>
           )}
+
+          <h3 style={{ margin: '6px 0 0' }}>📰 Elf News</h3>
+          <p className="small muted" style={{ margin: 0 }}>
+            Your own lines for the crawl along the bottom, shown with the elves' news (a shout-out, a reminder to go to bed early, cookies for
+            Santa…).
+          </p>
+          {s.news.map((line, i) => (
+            <div key={i} className="row">
+              <input value={line} maxLength={NEWS_LEN} placeholder="Ava and Tyler: bedtime is 8 o'clock or Santa skips our house!" style={{ flex: 1, minWidth: 220 }}
+                aria-label={`Elf News line ${i + 1}`} onChange={(e) => set({ news: s.news.map((l, j) => (j === i ? e.target.value : l)) })} />
+              <button type="button" className="ghost small" aria-label="Remove this line" onClick={() => set({ news: s.news.filter((_, j) => j !== i) })}>✕</button>
+            </div>
+          ))}
+          <div className="row">
+            {s.news.length < MAX_NEWS && <button type="button" className="ghost small" onClick={() => set({ news: [...s.news, ''] })}>+ Add a line</button>}
+            <label className="row small">Crawl speed
+              <select value={s.crawlSpeed} onChange={(e) => set({ crawlSpeed: e.target.value as CrawlSpeed })}>
+                {Object.entries(CRAWL_SPEEDS).map(([id, v]) => <option key={id} value={id}>{v.label}</option>)}
+              </select>
+            </label>
+          </div>
 
           <h3 style={{ margin: '6px 0 0' }}>🎬 Clips</h3>
           <div className="row">
