@@ -1,6 +1,7 @@
 import { askConfirm, askText } from '../components/Dialogs.tsx';
 import { CalendarSyncCard } from '../components/Events.tsx';
 import { HolidaySettingsCard } from '../components/Holiday.tsx';
+import { SantaTvCard } from '../components/SantaTv.tsx';
 import { ScreenTimeCard } from '../components/ScreenTime.tsx';
 import { AccessControls, CaregiverControls } from '../components/Caregivers.tsx';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -975,6 +976,7 @@ export function Settings() {
           <TradeModeCard />
           <ScreenTimeCard />
           <HolidaySettingsCard />
+          <SantaTvCard />
         </>
       )}
       {tab.id === 'family' && (

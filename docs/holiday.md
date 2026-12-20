@@ -55,6 +55,48 @@ Grown-ups can nudge the nice meter by hand, on top of what the ledger already sa
 | <img src="screenshots/holiday/family-nice-list.png" width="380" alt="Family nice list card"><br>Family nice list | <img src="screenshots/holiday/naughty-points.png" width="300" alt="Taking naughty points off the meter"><br>Giving naughty points |
 | <img src="screenshots/holiday/naughty-list.png" width="380" alt="A kid on the naughty list"><br>On the naughty list | <img src="screenshots/holiday/cams-locked.png" width="380" alt="North Pole cams locked"><br>Cams locked |
 
+## 📺 Santa TV
+
+The sleigh tracker as a live TV channel, for [BingeBandit](https://github.com/Spacegoose02/BingeBandit), Plex, Jellyfin,
+VLC or any app that takes an M3U playlist. Set it up in **Settings → Points → 📺 Santa TV**.
+
+- **What's on**: a map that follows Santa city by city ("Dropping off presents in Paris, France"), the time until he
+  reaches your place, presents and stops so far, and a crawl of elf news and the places he just visited. Before the big
+  night: the countdown to takeoff and the workshop bars, and (unless you turn it off) a **practice flight** every ten
+  minutes, marked "Practice flight" on screen. Afterwards: "See you next year".
+- **Clip breaks**: every so often (45 seconds of tracker by default) the channel cuts to a clip for 10 to 15 seconds
+  (12 by default), with a "Santa cam" strip saying where Santa is. Paste a **YouTube link** (a video, or a **live
+  stream**) or a link to a video file, and give it a name. Each break shows the next stretch of a long video. A live
+  stream is tuned in to at each break instead of saved.
+- **City clips**: give a clip a city ("New York") and it plays when Santa lands in a place with that name, under a
+  "Now in New York" strip. It plays once per place each night (and on each practice flight).
+- **Drop-in clips**: video files put in `santa-tv/clips` in Den Duty's data folder (`/data/santa-tv/clips` in Docker)
+  join the breaks too, named after the file.
+- **Sound**: a radio stream plays the whole time and clips are silent. For a SUB/WAVE station it's the station's
+  address with `/stream.mp3` on the end; any MP3 or AAC internet radio works. If the radio drops, the channel carries on
+  quietly and tries it again every two minutes.
+
+### Adding it to BingeBandit
+
+Copy the **M3U** and **guide** links from the card. In BingeBandit open **Server → Live TV**, add a source with the M3U
+link as the playlist and the guide link as the XMLTV guide. Santa TV shows up in the **Holiday** group. Use an address
+the TV app can reach: the links use the address you opened Den Duty at, or `PUBLIC_URL` when it's set. Anyone with the
+link can watch, so **Make a new link** if it gets out.
+
+### How it works
+
+Den Duty draws the channel itself (SVG, turned into pictures with resvg) at 1280×720, and ffmpeg encodes it with the
+radio into a rolling HLS stream (`/api/santa-tv/<link>/live.m3u8`, two-second pieces). It only runs while someone is
+watching and stops a minute after the last viewer. Clips are fetched once with yt-dlp (720p at most, video only) into
+`santa-tv/cache` in the data folder. The Docker image includes ffmpeg, yt-dlp and the DejaVu font; other installs need
+ffmpeg and ffprobe on the PATH, and yt-dlp for YouTube links. While it plays it takes about a quarter of a CPU core
+for the drawing and a quarter for the encoding.
+
+| | |
+| :---: | :---: |
+| <img src="screenshots/holiday/santa-tv-live.png" width="380" alt="Santa TV following the sleigh"><br>On the big night | <img src="screenshots/holiday/santa-tv-clip.png" width="380" alt="A clip break on Santa TV"><br>A clip break (with a test clip) |
+| <img src="screenshots/holiday/santa-tv-countdown.png" width="380" alt="Santa TV before the big night"><br>Before the big night | <img src="screenshots/holiday/santa-tv-settings.png" width="380" alt="Santa TV settings"><br>Settings |
+
 ## The cam videos
 
 The scenes are AI-generated clips that Nordpol Card's author shares for personal family dashboards. They are **not**

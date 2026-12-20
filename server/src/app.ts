@@ -60,6 +60,7 @@ import { schoolRoutes } from './routes/school.ts';
 import { mathRoutes } from './routes/mathfacts.ts';
 import { learningRoutes } from './routes/learning.ts';
 import { holidayRoutes } from './routes/holiday.ts';
+import { santaTvRoutes } from './routes/santatv.ts';
 
 export async function buildApp(db: DatabaseSync, opts: { logger?: boolean; serveWeb?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1024 * 1024, trustProxy: config.trustProxy });
@@ -131,6 +132,7 @@ export async function buildApp(db: DatabaseSync, opts: { logger?: boolean; serve
   mathRoutes(app, db);
   learningRoutes(app, db);
   holidayRoutes(app, db);
+  santaTvRoutes(app, db);
 
   // Holiday mode's North Pole cams, when a family keeps its own copies of the scenes: <data>/holiday-cams/cam1_morning.mp4 …
   // Served with range requests so videos can seek and loop. Only the twelve cam file names are served.

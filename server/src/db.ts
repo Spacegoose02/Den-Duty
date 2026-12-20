@@ -1491,6 +1491,10 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX house_rooms_floor ON house_rooms(floor_id, position);
   `,
+  // Santa TV: the sleigh tracker as a live TV channel (settings, clips and the channel's secret link).
+  `
+  ALTER TABLE homes ADD COLUMN santa_tv TEXT;
+  `,
 ];
 
 export function openDb(dataDir: string): DatabaseSync {
