@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { askConfirm } from './Dialogs.tsx';
 import { api } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
-import type { ClipWhen, SantaClip, SantaTvSettings } from '../../../shared/santatv.ts';
+import { WEATHER_THEMES, type ClipWhen, type SantaClip, type SantaTvSettings, type WeatherTheme } from '../../../shared/santatv.ts';
 
 const GROUPS: { when: ClipWhen; title: string; about: string }[] = [
   { when: 'before', title: '🎄 Before Christmas Eve', about: 'Play during the countdown and the practice flights.' },
@@ -17,7 +17,8 @@ interface SantaTvData {
   links: { m3u: string; guide: string; stream: string };
   clips: Record<string, ClipStatus>;
   folder: string;
-  channel: { running: boolean; mode?: string; clip?: string | null; radioError?: string | null; error?: string | null };
+  weatherLinked: boolean;
+  channel: { running: boolean; mode?: string; clip?: string | null; radioError?: string | null; weatherError?: string | null; error?: string | null };
   tools: { ffmpeg: boolean; ytdlp: boolean };
 }
 
@@ -72,6 +73,9 @@ export function SantaTvCard() {
   const playNow = async (id: string) => {
     try { await api(`${base}/santa-tv/clips/${id}/play`, { body: {} }); toast('Coming up on Santa TV'); } catch (e) { toast((e as Error).message); }
   };
+  const playWeather = async () => {
+    try { await api(`${base}/santa-tv/weather/play`, { body: {} }); toast('Over to the weather'); } catch (e) { toast((e as Error).message); }
+  };
   const resetLink = async () => {
     if (!await askConfirm('Make a new link? The old one stops working, so you will need to add Santa TV to your TV app again.')) return;
     await api(`${base}/santa-tv/reset-link`, { body: {} });
@@ -122,6 +126,39 @@ export function SantaTvCard() {
             play without their own sound. Empty: no sound.
           </p>
           {data.channel.radioError && <p className="small" style={{ margin: 0 }}>⚠️ The radio stopped: {data.channel.radioError}. Santa TV carries on quietly and tries again every two minutes.</p>}
+
+          <h3 style={{ margin: '6px 0 0' }}>🌦️ Weather breaks from Weather Scout</h3>
+          {data.weatherLinked ? (
+            <>
+              <label className="row small check-row"><input type="checkbox" checked={s.weather} onChange={(e) => set({ weather: e.target.checked })} /> Cut to Weather Scout's live channel now and then, and put the weather at home in the crawl</label>
+              {s.weather && (
+                <div className="row">
+                  <label className="row small">Channel
+                    <select value={s.weatherTheme} onChange={(e) => set({ weatherTheme: e.target.value as WeatherTheme })}>
+                      {Object.entries(WEATHER_THEMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                  </label>
+                  <label className="row small">every
+                    <input type="number" min={1} max={10} value={s.weatherEvery} style={{ width: 60 }} onChange={(e) => set({ weatherEvery: Math.round(Number(e.target.value) || 3) })} />
+                    breaks, for
+                    <input type="number" min={10} max={60} value={s.weatherSec} style={{ width: 66 }} onChange={(e) => set({ weatherSec: Math.round(Number(e.target.value) || 20) })} />
+                    seconds
+                  </label>
+                  {data.settings.weather && data.channel.running && <button type="button" className="ghost small" onClick={() => void playWeather()}>▶ Weather now</button>}
+                </div>
+              )}
+              <p className="small muted" style={{ margin: 0 }}>
+                Santa TV tunes in to the channel on your Weather Scout server (its forecast, radar and Rocky's Corner) with the app key from
+                Settings → Weather Scout. With no clips set, every break is a weather break. Rocky's Christmas has Rocky in his Santa hat.
+              </p>
+              {data.channel.weatherError && <p className="small" style={{ margin: 0 }}>⚠️ {data.channel.weatherError}</p>}
+            </>
+          ) : (
+            <p className="small muted" style={{ margin: 0 }}>
+              Link your Weather Scout server in <a href="#weather">Settings → Apps → Weather Scout</a> and Santa TV can cut to its live weather
+              channel (Rocky's Christmas) between clips.
+            </p>
+          )}
 
           <h3 style={{ margin: '6px 0 0' }}>🎬 Clips</h3>
           <div className="row">

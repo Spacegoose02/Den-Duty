@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HOLIDAY_DEFAULTS, sleighRoute } from './holiday.ts';
-import { cityMatches, clipWindow, cleanSantaTv, playsNow, trackerMoment, PRACTICE_LOOP } from './santatv.ts';
+import { cityMatches, clipWindow, cleanSantaTv, playsNow, sleighWeatherLine, trackerMoment, weatherBreakDue, weatherStreamUrl, PRACTICE_LOOP } from './santatv.ts';
 
 test('santa tv: a clip set for a city matches the stop names', () => {
   assert.equal(cityMatches('New York', 'New York City, New York'), true);
@@ -59,4 +59,29 @@ test('santa tv: clips can be for before Christmas Eve, the night itself, or both
   assert.equal(playsNow('night', false), false, 'not during the countdown or a practice flight');
   assert.equal(playsNow('night', true), true);
   assert.equal(playsNow('any', true) && playsNow('any', false), true);
+});
+
+test('santa tv: weather breaks tune in to Weather Scout\'s channel', () => {
+  const d = cleanSantaTv({}, 't'.repeat(24));
+  assert.equal(d.weather, true);
+  assert.equal(d.weatherTheme, 'christmas', "Rocky's Christmas by default");
+  const odd = cleanSantaTv({ weatherTheme: 'toString', weatherEvery: 99, weatherSec: 2 }, 't'.repeat(24));
+  assert.equal(odd.weatherTheme, 'christmas', 'only a real channel');
+  assert.equal(odd.weatherEvery, 10);
+  assert.equal(odd.weatherSec, 10);
+  assert.equal(weatherStreamUrl('http://ws.local:8080/', 'wsk_a b', 'christmas'), 'http://ws.local:8080/channel/live/christmas/index.m3u8?key=wsk_a%20b');
+  assert.equal(weatherStreamUrl('http://ws.local/weather', null, 'kids'), 'http://ws.local/weather/channel/live/kids/index.m3u8');
+  // Every third break, and every break with no clips.
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((b) => weatherBreakDue(b, 3, 4)), [false, false, true, false, false, true]);
+  assert.deepEqual([0, 1, 2].map((b) => weatherBreakDue(b, 3, 0)), [true, true, true]);
+  assert.deepEqual([0, 1].map((b) => weatherBreakDue(b, 1, 4)), [true, true]);
+});
+
+test('santa tv: the crawl says the weather at home, sleigh-pilot style', () => {
+  assert.equal(sleighWeatherLine({ place: 'Salem', temp: 28, unit: '°F', icon: 'snow', label: 'Light snow', alert: null }, 'Home'),
+    'Weather Scout in Salem: 28°F and light snow. Perfect sleigh weather!');
+  assert.match(sleighWeatherLine({ place: null, temp: 40, unit: '°', icon: 'fog', label: 'Fog', alert: 'Winter Storm Warning' }, 'Our house')!,
+    /^Weather Scout in Our house: 40° and fog\. Foggy! .* Weather alert: Winter Storm Warning\.$/);
+  assert.equal(sleighWeatherLine({ place: 'X', temp: null, unit: '°', icon: 'clear', label: '', alert: null }, 'Home'), null);
+  assert.equal(sleighWeatherLine(null, 'Home'), null);
 });

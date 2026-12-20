@@ -9,9 +9,12 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { homeInfo, homeToday } from '../chores.ts';
 import { holidaySettings } from '../routes/holiday.ts';
+import { homeWeather, weatherLink } from '../routes/weather.ts';
 import { sleighRoute, type SleighRoute } from '../../../shared/holiday.ts';
 import { isLang, type Lang } from '../../../shared/languages.ts';
-import { cityMatches, clipWindow, playsNow, stopLabel, type SantaTvSettings } from '../../../shared/santatv.ts';
+import {
+  WEATHER_THEMES, cityMatches, clipWindow, playsNow, sleighWeatherLine, stopLabel, weatherBreakDue, weatherStreamUrl, type SantaTvSettings,
+} from '../../../shared/santatv.ts';
 import { H, W, scene, type FrameInput } from './frames.ts';
 import { Picture, over } from './picture.ts';
 import type { ClipStore, Playable } from './clips.ts';
@@ -23,7 +26,9 @@ const IDLE = 60;
 /** A clip that hasn't sent a picture after this long is skipped. */
 const CLIP_WAIT = 15_000;
 
-interface Ctx { route: SleighRoute; timeZone: string; lang: Lang; s: SantaTvSettings }
+interface Ctx { route: SleighRoute; timeZone: string; lang: Lang; s: SantaTvSettings; /** Weather Scout's channel, when weather breaks are on and it's linked. */ weatherStream: string | null }
+/** How often the crawl's weather line is looked at again (Weather Scout's answer is cached a few minutes anyway). */
+const WEATHER_EVERY = 5 * 60_000;
 
 export class Channel {
   readonly dir: string;
@@ -31,6 +36,8 @@ export class Channel {
   /** Why the radio isn't playing, if it isn't. */
   radioError: string | null = null;
   error: string | null = null;
+  /** Why the last weather break didn't come through, if it didn't. */
+  weatherError: string | null = null;
   private enc: ChildProcessByStdio<Writable, null, Readable> | null = null;
   private running = false;
   private t0 = 0;
@@ -45,6 +52,10 @@ export class Channel {
   private mode: 'tracker' | 'clip' = 'tracker';
   private segEnd = 0;
   private rotation = 0;
+  /** Breaks so far, to make every few of them a weather break. */
+  private breaks = 0;
+  private weatherLine: string | null = null;
+  private weatherAt = 0;
   private cursors = new Map<string, number>();
   private fired = new Set<string>();
   private queued: Playable[] = [];
@@ -75,8 +86,16 @@ export class Channel {
     const hs = holidaySettings(this.db, this.homeId);
     const lang: Lang = isLang(home.language) ? home.language : 'en';
     const route = sleighRoute(hs, home.timezone, homeToday(home), lang);
-    this.ctx = { route, timeZone: home.timezone, lang, s: this.load(this.homeId) };
+    const s = this.load(this.homeId);
+    const link = weatherLink(this.db, this.homeId);
+    const weatherStream = s.weather && link.url ? weatherStreamUrl(link.url, link.key, s.weatherTheme) : null;
+    this.ctx = { route, timeZone: home.timezone, lang, s, weatherStream };
     this.ctxAt = Date.now();
+    if (Date.now() - this.weatherAt > WEATHER_EVERY) {
+      this.weatherAt = Date.now();
+      if (s.weather) void crawlWeather(this.db, this.homeId, route.homeName).then((line) => { this.weatherLine = line; });
+      else this.weatherLine = null;
+    }
     return this.ctx;
   }
 
@@ -183,7 +202,7 @@ export class Channel {
   }
 
   private input(ctx: Ctx, now: Date): FrameInput {
-    return { route: ctx.route, now, timeZone: ctx.timeZone, lang: ctx.lang, practice: ctx.s.practice };
+    return { route: ctx.route, now, timeZone: ctx.timeZone, lang: ctx.lang, practice: ctx.s.practice, weather: this.weatherLine };
   }
 
   /** The next picture: a clip's, or the tracker's (drawn at 10 a second, so every other frame repeats). */
@@ -200,7 +219,7 @@ export class Channel {
       if (pic) {
         c.first ??= nowMs;
         if (c.frames.length < 10) c.dec.stdout.resume();
-        const strip = await this.picture.stripLayer(f, sec, { title: c.p.title, city: c.p.city || undefined });
+        const strip = await this.picture.stripLayer(f, sec, { title: c.p.title, city: c.p.city || undefined, weather: !!c.p.weather });
         over(pic, strip.pixels);
         return pic;
       }
@@ -216,7 +235,8 @@ export class Channel {
     const clips = await this.clips.playable(ctx.s.clips);
     if (this.mode === 'clip') {
       const c = this.clip;
-      const finished = !c || (c.first == null ? nowMs - c.started > CLIP_WAIT : nowMs - c.first > ctx.s.clipSec * 1000) || (c.done && c.frames.length === 0 && c.first != null);
+      const len = c?.p.weather?.sec ?? ctx.s.clipSec;
+      const finished = !c || (c.first == null ? nowMs - c.started > CLIP_WAIT : nowMs - c.first > len * 1000) || (c.done && c.frames.length === 0 && c.first != null);
       if (!finished) return;
       this.endClip();
       this.mode = 'tracker';
@@ -247,14 +267,37 @@ export class Channel {
     if (!this.segEnd) this.segEnd = nowMs + ctx.s.every * 1000;
     if (nowMs < this.segEnd) return;
     const pool = onNow.filter((c) => !c.city);
+    // Every few breaks (or every break, with no clips to show): over to Weather Scout's channel.
+    if (ctx.weatherStream && weatherBreakDue(this.breaks, ctx.s.weatherEvery, pool.length)) {
+      this.breaks++;
+      this.startClip(this.weatherBreak(ctx), ctx);
+      return;
+    }
     if (!pool.length) { this.segEnd = nowMs + ctx.s.every * 1000; return; }
+    this.breaks++;
     this.startClip(pool[this.rotation++ % pool.length], ctx);
+  }
+
+  /** A break on Weather Scout's channel, set in Santa TV's settings. */
+  private weatherBreak(ctx: Ctx): Playable {
+    return {
+      id: 'weather', title: `${WEATHER_THEMES[ctx.s.weatherTheme]} on Weather Scout`, city: '', start: null,
+      file: ctx.weatherStream!, duration: 0, when: 'any', weather: { sec: ctx.s.weatherSec },
+    };
+  }
+
+  /** Over to the weather right now, from the settings card. */
+  playWeather(): boolean {
+    const ctx = this.context();
+    if (!ctx.weatherStream) return false;
+    this.queued.unshift(this.weatherBreak(ctx));
+    return true;
   }
 
   private startClip(p: Playable, ctx: Ctx): void {
     this.endClip();
     this.mode = 'clip';
-    const len = ctx.s.clipSec;
+    const len = p.weather?.sec ?? ctx.s.clipSec;
     const started = Date.now();
     const frames: Buffer[] = [];
     const state = { p, dec: null as unknown as ChildProcessWithoutNullStreams, frames, partial: [] as Buffer[], partialLen: 0, started, first: null as number | null, done: false };
@@ -265,8 +308,10 @@ export class Channel {
         '-hide_banner', '-loglevel', 'error', ...input, '-t', String(len), '-an',
         '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${FPS},format=rgba`,
         '-f', 'rawvideo', 'pipe:1',
-      ], { stdio: ['ignore', 'pipe', 'ignore'] }) as unknown as ChildProcessWithoutNullStreams;
+      ], { stdio: ['ignore', 'pipe', 'pipe'] }) as unknown as ChildProcessWithoutNullStreams;
       state.dec = dec;
+      let err = '';
+      dec.stderr.on('data', (d: Buffer) => { if (err.length < 2000) err += d; });
       dec.on('error', () => { state.done = true; });
       dec.stdout.on('data', (d: Buffer) => {
         state.partial.push(d);
@@ -281,9 +326,15 @@ export class Channel {
         // Keep a second's worth ready and no more: a frame is 3.7 MB.
         if (state.frames.length > FPS) dec.stdout.pause();
       });
-      dec.on('close', () => { state.done = true; });
+      dec.on('close', () => {
+        state.done = true;
+        if (p.weather) this.weatherError = state.first == null && !state.frames.length ? weatherWhy(err) : null;
+      });
     };
-    if (p.live) {
+    if (p.weather) {
+      // Weather Scout's own HLS stream: from near its live edge. It takes a few seconds to start when nobody was watching.
+      go(['-rw_timeout', '10000000', '-live_start_index', '-2', '-i', p.file]);
+    } else if (p.live) {
       this.clips.liveSource(p.file)
         .then((src) => go(['-rw_timeout', '10000000', '-i', src]))
         .catch(() => { state.done = true; state.first = Date.now() - len * 1000; });
@@ -303,8 +354,30 @@ export class Channel {
 
   /** What's on, for the settings card. */
   status() {
-    return { running: this.running, mode: this.mode, clip: this.clip?.p.title ?? null, radioError: this.radioError, error: this.error };
+    return { running: this.running, mode: this.mode, clip: this.clip?.p.title ?? null, radioError: this.radioError, weatherError: this.weatherError, error: this.error };
   }
+}
+
+/** The crawl's weather line for a home, from Weather Scout (null when it isn't linked or can't be reached). */
+export async function crawlWeather(db: DatabaseSync, homeId: string, homeName: string): Promise<string | null> {
+  try {
+    const w = await homeWeather(db, homeId);
+    return w?.now ? sleighWeatherLine({
+      place: w.place, temp: w.now.temp, unit: w.tempUnit, icon: w.now.icon, label: w.now.label,
+      alert: w.alerts.find((a) => a.severity === 'Extreme' || a.severity === 'Severe')?.event ?? null,
+    }, homeName) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A plain reason a weather break didn't come through, from ffmpeg's last words (never with the key in it). */
+function weatherWhy(err: string): string {
+  const last = err.trim().split('\n').pop()?.replace(/key=[^&\s'"]+/g, 'key=…') ?? '';
+  if (/401|403|Unauthorized|Forbidden/i.test(last)) return 'Weather Scout turned the key away. Check the app key in Settings → Weather Scout.';
+  if (/404/.test(last)) return "Weather Scout's channel isn't on (CHANNEL=false), or this Weather Scout is too old to have it.";
+  if (/503|Service Unavailable/i.test(last)) return 'Weather Scout is busy: it may already be playing its most channels at once (CHANNEL_MAX_STREAMS).';
+  return last ? `Weather Scout's channel didn't come through: ${last.slice(0, 200)}` : "Weather Scout's channel didn't come through.";
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

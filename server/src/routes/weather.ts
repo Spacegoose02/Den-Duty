@@ -50,7 +50,8 @@ export function expireWeatherCache(): void {
   for (const v of cache.values()) v.at = 0;
 }
 
-function link(db: DatabaseSync, homeId: string): { url: string | null; key: string | null } {
+/** The home's Weather Scout address and app key (Santa TV tunes in to its channel with them). */
+export function weatherLink(db: DatabaseSync, homeId: string): { url: string | null; key: string | null } {
   const r = db.prepare('SELECT weather_url, weather_key FROM homes WHERE id = ?').get(homeId) as Row | undefined;
   return { url: (r?.weather_url as string | null) ?? null, key: r?.weather_key ? openKey(r.weather_key as string) : null };
 }
@@ -115,7 +116,7 @@ async function askWeatherScout(url: string, key: string): Promise<Ask> {
 
 /** The home's weather for boards and the wall, cached a few minutes. Never throws. */
 export async function homeWeather(db: DatabaseSync, homeId: string): Promise<HomeWeatherView> {
-  const { url, key } = link(db, homeId);
+  const { url, key } = weatherLink(db, homeId);
   if (!url || !key) return null;
   const hit = cache.get(homeId);
   const view = (h: NonNullable<typeof hit>): HomeWeatherView =>
@@ -161,7 +162,7 @@ export async function homeRocky(db: DatabaseSync, homeId: string): Promise<strin
   const outfitKey = rockyKey(w);
   const hit = rockyCache.get(homeId);
   if (hit?.outfitKey === outfitKey) return hit.svg;
-  const { url } = link(db, homeId);
+  const { url } = weatherLink(db, homeId);
   const svg = url ? await askRocky(url, w) : null;
   if (svg) rockyCache.set(homeId, { outfitKey, svg });
   // Weather Scout down: yesterday's outfit is better than no Rocky.
@@ -181,7 +182,7 @@ export function weatherRoutes(app: FastifyInstance, db: DatabaseSync): void {
   // Parents: the link's settings (the key never comes back out).
   app.get('/api/homes/:homeId/weather-link', async (req) => {
     const ctx = homeCtx(db, req, 'parent');
-    const { url, key } = link(db, ctx.homeId);
+    const { url, key } = weatherLink(db, ctx.homeId);
     return { url: url ?? '', hasKey: !!key };
   });
 
@@ -203,7 +204,7 @@ export function weatherRoutes(app: FastifyInstance, db: DatabaseSync): void {
     if (key) db.prepare('UPDATE homes SET weather_key = ? WHERE id = ?').run(sealKey(key), ctx.homeId);
     cache.delete(ctx.homeId);
     rockyCache.delete(ctx.homeId);
-    const saved = link(db, ctx.homeId);
+    const saved = weatherLink(db, ctx.homeId);
     if (!saved.key) return { url, hasKey: false, check: null };
     const r = await askWeatherScout(url, saved.key);
     if (r.ok) cache.set(ctx.homeId, { at: Date.now(), ok: true, data: r.data });

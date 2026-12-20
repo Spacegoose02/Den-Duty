@@ -9,7 +9,11 @@ import { hash, type ClipWhen, type SantaClip } from '../../../shared/santatv.ts'
 export type ClipState = 'queued' | 'downloading' | 'ready' | 'failed';
 export interface ClipFile { state: ClipState; file?: string; duration?: number; error?: string; /** A live stream: tuned in for each break, never saved. */ live?: boolean }
 /** A clip ready to play: a saved file, or (live) a page whose stream is looked up each time. */
-export interface Playable { id: string; title: string; city: string; start: number | null; file: string; duration: number; live?: boolean; when: ClipWhen }
+export interface Playable {
+  id: string; title: string; city: string; start: number | null; file: string; duration: number; live?: boolean; when: ClipWhen;
+  /** A weather break: `file` is Weather Scout's HLS stream, opened by ffmpeg as it is, and it plays for `sec` seconds. */
+  weather?: { sec: number };
+}
 
 const VIDEO = /\.(mp4|m4v|mkv|webm|mov|avi|ts)$/i;
 const MAX_SECONDS = 20 * 60;

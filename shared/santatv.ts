@@ -37,10 +37,28 @@ export interface SantaTvSettings {
   /** Before the big night: a sped-up practice flight every 10 minutes, or just the countdown. */
   practice: boolean;
   clips: SantaClip[];
+  /** Weather breaks: tune in to the family's Weather Scout channel (Settings → Weather Scout) now and then. */
+  weather: boolean;
+  /** Which Weather Scout channel (theme) to show. */
+  weatherTheme: WeatherTheme;
+  /** Every how-many breaks is a weather break (1: every break). */
+  weatherEvery: number;
+  /** How long a weather break lasts, in seconds. */
+  weatherSec: number;
 }
+
+/** Weather Scout's channels, one per look (its /channel/live/<id>/index.m3u8). */
+export const WEATHER_THEMES = {
+  christmas: "Rocky's Christmas", kids: 'Rocky Kids', winter: 'Snow Day', retro: 'Retro 90s', bluesky: 'Blue Skies 90s',
+  clearday: 'Clear Day 2000s', night: 'Night', synthwave: 'Synthwave', amber: 'Amber Terminal', ocean: 'Deep Ocean',
+  sunrise: 'Sunrise', teletext: 'Teletext', vhs: 'VHS Tape', groovy: 'Groovy 70s', arcade: 'Arcade',
+} as const;
+export type WeatherTheme = keyof typeof WEATHER_THEMES;
+const isWeatherTheme = (v: unknown): v is WeatherTheme => typeof v === 'string' && Object.hasOwn(WEATHER_THEMES, v);
 
 export const SANTA_TV_DEFAULTS: Omit<SantaTvSettings, 'token'> = {
   on: false, every: 45, clipSec: 12, radioUrl: '', practice: true, clips: [],
+  weather: true, weatherTheme: 'christmas', weatherEvery: 3, weatherSec: 20,
 };
 
 export const MAX_CLIPS = 60;
@@ -80,6 +98,10 @@ export function cleanSantaTv(raw: unknown, token: string): SantaTvSettings {
     radioUrl: isWebUrl(radio) ? radio : '',
     practice: typeof b.practice === 'boolean' ? b.practice : d.practice,
     clips,
+    weather: typeof b.weather === 'boolean' ? b.weather : d.weather,
+    weatherTheme: isWeatherTheme(b.weatherTheme) ? b.weatherTheme : d.weatherTheme,
+    weatherEvery: int(b.weatherEvery, 1, 10, d.weatherEvery),
+    weatherSec: int(b.weatherSec, 10, 60, d.weatherSec),
   };
 }
 
@@ -156,6 +178,40 @@ export function clipWindow(clip: Pick<SantaClip, 'start'>, duration: number, cur
   let from = cursor;
   if (from + len > duration) from = 0;
   return { from, next: from + len >= duration - 1 ? 0 : from + len };
+}
+
+// ---------- Weather Scout ----------
+
+/**
+ * The live stream of one of Weather Scout's channels. The app key rides along as ?key=, which is how Weather Scout
+ * takes it on its channel links (and it carries it on to every piece of the stream).
+ */
+export function weatherStreamUrl(base: string, key: string | null, theme: WeatherTheme): string {
+  const url = `${base.replace(/\/+$/, '')}/channel/live/${theme}/index.m3u8`;
+  return key ? `${url}?key=${encodeURIComponent(key)}` : url;
+}
+
+/** Is the next break a weather one? Every `every`th break is, and so is any break with no clip to show. */
+export function weatherBreakDue(breaks: number, every: number, clipsToShow: number): boolean {
+  return clipsToShow === 0 || breaks % Math.max(1, every) === Math.max(1, every) - 1;
+}
+
+/** The bits of the home's weather the crawl uses (from Weather Scout's summary, via the weather card). */
+export interface SleighWeather { place: string | null; temp: number | null; unit: string; icon: string; label: string; alert: string | null }
+
+/** The crawl's weather line: the weather where Santa lands at your place, said in a sleigh-pilot sort of way. */
+export function sleighWeatherLine(w: SleighWeather | null, homeName: string): string | null {
+  if (!w || w.temp == null) return null;
+  const where = w.place || homeName;
+  const what = w.label ? `${w.temp}${w.unit} and ${w.label.toLowerCase()}` : `${w.temp}${w.unit}`;
+  const say: Record<string, string> = {
+    snow: 'Perfect sleigh weather!', sleet: 'Slippery roofs tonight: the reindeer will tiptoe.',
+    fog: "Foggy! Good thing Rudolph's nose is so bright.", rain: "Santa's packing his raincoat.",
+    drizzle: "Santa's packing his raincoat.", thunder: 'The elves are watching the storm closely.',
+    clear: 'Clear skies for the reindeer.', 'partly-cloudy': 'Easy flying for the reindeer.', cloudy: 'Easy flying under the clouds.',
+  };
+  const alert = w.alert ? ` Weather alert: ${w.alert}.` : '';
+  return `Weather Scout in ${where}: ${what}. ${say[w.icon] ?? ''}${alert}`.replace(/\s+/g, ' ').trim();
 }
 
 /** The channel's M3U playlist. */
