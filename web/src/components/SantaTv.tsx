@@ -176,7 +176,7 @@ export function SantaTvCard() {
               seconds
             </label>
           </div>
-          <label className="row small check-row"><input type="checkbox" checked={s.practice} onChange={(e) => set({ practice: e.target.checked })} /> Before the big night, fly a practice run every 10 minutes (it says "Practice flight" on screen)</label>
+          <label className="row small check-row"><input type="checkbox" checked={s.practice} onChange={(e) => set({ practice: e.target.checked })} /> Before the big night, show practice flights at the real pace, dropping in on a different part of the route every 5 minutes (it says "Practice flight" on screen)</label>
           {GROUPS.filter((g) => g.when !== 'any' || s.clips.some((c) => c.when === 'any')).map((g) => {
             const list = s.clips.filter((c) => c.when === g.when);
             const add = adding[g.when];

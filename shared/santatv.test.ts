@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HOLIDAY_DEFAULTS, sleighRoute } from './holiday.ts';
-import { cityMatches, clipWindow, cleanSantaTv, playsNow, sleighWeatherLine, trackerMoment, weatherBreakDue, weatherStreamUrl, PRACTICE_LOOP } from './santatv.ts';
+import { cityMatches, clipWindow, cleanSantaTv, playsNow, sleighWeatherLine, trackerMoment, weatherBreakDue, weatherStreamUrl, practiceStops, PRACTICE_STRETCH } from './santatv.ts';
 
 test('santa tv: a clip set for a city matches the stop names', () => {
   assert.equal(cityMatches('New York', 'New York City, New York'), true);
@@ -35,14 +35,24 @@ test('santa tv: settings are cleaned', () => {
   assert.equal(s.practice, true);
 });
 
-test('santa tv: before the night, a practice flight every ten minutes; on the night, the real thing', () => {
+test('santa tv: before the night, practice flights at the real pace; on the night, the real thing', () => {
   const route = sleighRoute({ ...HOLIDAY_DEFAULTS, place: { name: 'Salem', lat: 37.29, lon: -80.05 } }, 'America/New_York', '2026-12-20');
-  const loop = Math.floor(Date.parse('2026-12-20T03:00:00Z') / 1000 / PRACTICE_LOOP) * PRACTICE_LOOP * 1000;
-  assert.equal(trackerMoment(route, new Date(loop + 30_000), true).practice, false, 'a minute of countdown first');
-  const mid = trackerMoment(route, new Date(loop + 300_000), true);
-  assert.equal(mid.practice, true);
-  assert.equal(mid.p.state, 'fly');
-  assert.equal(trackerMoment(route, new Date(loop + 300_000), false).p.state, 'parked', 'practice off: just the countdown');
+  const hour = Math.floor(Date.parse('2026-12-20T03:00:00Z') / 3600e3) * 3600e3;
+  assert.equal(trackerMoment(route, new Date(hour + 30_000), true).practice, false, 'five minutes of countdown on the hour');
+  const a = trackerMoment(route, new Date(hour + PRACTICE_STRETCH * 1000 + 10_000), true);
+  const b = trackerMoment(route, new Date(hour + PRACTICE_STRETCH * 1000 + 70_000), true);
+  assert.equal(a.practice, true);
+  assert.equal(a.p.state, 'fly');
+  assert.ok(Math.abs(b.min - a.min - 1) < 1e-6, 'one minute of the night per real minute');
+  const next = trackerMoment(route, new Date(hour + 2 * PRACTICE_STRETCH * 1000 + 10_000), true);
+  assert.ok(next.min > a.min + 5, 'the next stretch drops in further along the route');
+  // Each drop-in starts just before a landing, and home is visited every hour.
+  const landed = Array.from({ length: 11 }, (_, k) => trackerMoment(route, new Date(hour + (k + 1) * PRACTICE_STRETCH * 1000 + 100_000), true));
+  assert.ok(landed.every((m) => m.p.landed));
+  assert.ok(landed.some((m) => route.stops[m.p.i].home), 'home is one of the stops');
+  const nextHour = practiceStops(route, 1), thisHour = practiceStops(route, 0);
+  assert.notDeepEqual(nextHour, thisHour, 'a different set of places each hour');
+  assert.equal(trackerMoment(route, new Date(hour + 600_000), false).p.state, 'parked', 'practice off: just the countdown');
   const real = trackerMoment(route, new Date('2026-12-25T03:00:00Z'), true);
   assert.equal(real.practice, false);
   assert.equal(real.p.state, 'fly');

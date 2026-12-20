@@ -13,7 +13,7 @@ import { homeWeather, weatherLink } from '../routes/weather.ts';
 import { sleighRoute, type SleighRoute } from '../../../shared/holiday.ts';
 import { isLang, type Lang } from '../../../shared/languages.ts';
 import {
-  WEATHER_THEMES, cityMatches, clipWindow, playsNow, sleighWeatherLine, stopLabel, weatherBreakDue, weatherStreamUrl, type SantaTvSettings,
+  PRACTICE_STRETCH, WEATHER_THEMES, cityMatches, clipWindow, playsNow, sleighWeatherLine, stopLabel, weatherBreakDue, weatherStreamUrl, type SantaTvSettings,
 } from '../../../shared/santatv.ts';
 import { H, W, scene, type FrameInput } from './frames.ts';
 import { Picture, over } from './picture.ts';
@@ -303,10 +303,10 @@ export class Channel {
     const sc = scene(f);
     const bigNight = sc.live && !sc.m.practice;
     const onNow = clips.filter((c) => playsNow(c.when, bigNight));
-    // A city's clip: when Santa lands somewhere a clip is set for (once per place each night, or each practice loop).
+    // A city's clip: when Santa lands somewhere a clip is set for (once per place each night, or each practice drop-in).
     if (sc.live && sc.p.landed && sc.p.state === 'fly') {
       const name = stopLabel(ctx.route, sc.p.i);
-      const key = `${ctx.route.night}|${sc.m.practice ? Math.floor(nowMs / 600_000) : 'real'}|${sc.p.i}`;
+      const key = `${ctx.route.night}|${sc.m.practice ? Math.floor(nowMs / (PRACTICE_STRETCH * 1000)) : 'real'}|${sc.p.i}`;
       if (!this.fired.has(key)) {
         const hit = onNow.find((c) => c.city && cityMatches(c.city, name));
         if (hit) {

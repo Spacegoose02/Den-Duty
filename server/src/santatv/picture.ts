@@ -62,8 +62,7 @@ export class Picture {
   async tracker(f: FrameInput, sec: number): Promise<Buffer> {
     const sc = scene(f);
     const cam = camera(sc);
-    // Names follow the close-up camera, so they're redrawn more often while the practice flight races along.
-    const slowKey = `${Math.floor(f.now.getTime() / (sc.m.practice ? 250 : 1000))}|${routeKey(f.route)}|${sc.tag}|${cam.follow}`;
+    const slowKey = `${Math.floor(f.now.getTime() / 1000)}|${routeKey(f.route)}|${sc.tag}|${cam.follow}`;
     if (this.slow?.key !== slowKey) this.slow = { key: slowKey, img: render(slowSvg(f, sec, sc, cam)) };
     const text = crawlText(f, sc);
     if (this.crawl?.text !== text) this.crawl = { text, img: render(crawlSvg(text).svg) };
