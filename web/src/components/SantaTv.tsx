@@ -1,0 +1,188 @@
+// Settings card for Santa TV: the sleigh tracker as a live TV channel for BingeBandit, Plex, Jellyfin or VLC.
+import { useEffect, useState } from 'react';
+import { askConfirm } from './Dialogs.tsx';
+import { api } from '../api.ts';
+import { useApp, useLoad } from '../state.tsx';
+import type { SantaClip, SantaTvSettings } from '../../../shared/santatv.ts';
+
+interface ClipStatus { state: 'queued' | 'downloading' | 'ready' | 'failed'; live: boolean; seconds: number | null; error: string | null }
+interface SantaTvData {
+  settings: SantaTvSettings;
+  links: { m3u: string; guide: string; stream: string };
+  clips: Record<string, ClipStatus>;
+  folder: string;
+  channel: { running: boolean; mode?: string; clip?: string | null; radioError?: string | null; error?: string | null };
+  tools: { ffmpeg: boolean; ytdlp: boolean };
+}
+
+const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+function clipState(st: ClipStatus | undefined): string {
+  if (!st) return 'Saves when you press Save';
+  if (st.state === 'ready') return st.live ? '🔴 Live stream: tunes in at each break' : `✅ Ready${st.seconds ? ` (${Math.floor(st.seconds / 60)}:${String(st.seconds % 60).padStart(2, '0')})` : ''}`;
+  if (st.state === 'failed') return `⚠️ ${st.error ?? "Couldn't get it"}`;
+  return st.state === 'downloading' ? '⏬ Fetching…' : '⏳ Waiting its turn';
+}
+
+export function SantaTvCard() {
+  const { base, toast } = useApp();
+  const [data, reload] = useLoad<SantaTvData>(`${base}/santa-tv`);
+  const [draft, setDraft] = useState<SantaTvSettings | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [adding, setAdding] = useState({ url: '', title: '', city: '' });
+  useEffect(() => { if (data) setDraft(data.settings); }, [data]);
+  // While a clip is being fetched, look again every few seconds.
+  const busy = data && Object.values(data.clips).some((c) => c.state === 'queued' || c.state === 'downloading');
+  useEffect(() => {
+    if (!busy) return;
+    const t = window.setInterval(() => void reload(), 4000);
+    return () => window.clearInterval(t);
+  }, [busy, reload]);
+  if (!data || !draft) return null;
+  const s = draft;
+  const set = (patch: Partial<SantaTvSettings>) => setDraft({ ...s, ...patch });
+  const setClip = (id: string, patch: Partial<SantaClip>) => set({ clips: s.clips.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+  const full = (path: string) => `${location.origin}${path}`;
+  const copy = (path: string) => { void navigator.clipboard?.writeText(full(path)); toast('Link copied'); };
+  const save = async (next: SantaTvSettings = s) => {
+    try {
+      await api(`${base}/santa-tv`, { method: 'PUT', body: next });
+      toast(next.on ? 'Santa TV saved 📺' : 'Santa TV is off');
+      await reload();
+    } catch (e) { toast((e as Error).message); }
+  };
+  const add = () => {
+    const url = adding.url.trim();
+    if (!/^https?:\/\//i.test(url)) { toast('Paste a YouTube link or a link to a video'); return; }
+    const clip: SantaClip = { id: newId(), url, title: adding.title.trim() || 'Santa cam', city: adding.city.trim(), start: null };
+    const next = { ...s, clips: [...s.clips, clip] };
+    setAdding({ url: '', title: '', city: '' });
+    void save(next);
+  };
+  const remove = (id: string) => void save({ ...s, clips: s.clips.filter((c) => c.id !== id) });
+  const retry = async (id: string) => { await api(`${base}/santa-tv/clips/${id}/retry`, { body: {} }); await reload(); };
+  const playNow = async (id: string) => {
+    try { await api(`${base}/santa-tv/clips/${id}/play`, { body: {} }); toast('Coming up on Santa TV'); } catch (e) { toast((e as Error).message); }
+  };
+  const resetLink = async () => {
+    if (!await askConfirm('Make a new link? The old one stops working, so you will need to add Santa TV to your TV app again.')) return;
+    await api(`${base}/santa-tv/reset-link`, { body: {} });
+    await reload();
+  };
+  const showPreview = (at?: string) => setPreview(`${base}/santa-tv/preview.png?${at ? `at=${encodeURIComponent(at)}&` : ''}t=${Date.now()}`);
+
+  return (
+    <div className="card stack" id="santa-tv">
+      <div className="row">
+        <h2 style={{ margin: 0, flex: 1 }}>📺 Santa TV</h2>
+        {data.settings.on && <span className={`pill${data.channel.running ? ' ok' : ''}`}>{data.channel.running ? (data.channel.clip ? `On air: ${data.channel.clip}` : 'On air') : 'Nobody watching'}</span>}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>
+        The sleigh tracker as a live TV channel for BingeBandit, Plex, Jellyfin, VLC or any app that takes an M3U playlist. It follows Santa
+        city by city with the countdown to your place, cuts to a short clip every so often (and to a city's own clip when Santa lands there),
+        and plays a radio station as the sound. Before the big night it shows the countdown and a practice flight.
+      </p>
+      {!data.tools.ffmpeg && <p className="small" style={{ margin: 0, color: 'var(--danger, #d33)' }}>⚠️ This server doesn't have ffmpeg, which Santa TV needs. The Docker image has it.</p>}
+      <label className="row small check-row"><input type="checkbox" checked={s.on} onChange={(e) => set({ on: e.target.checked })} /> Turn on Santa TV</label>
+      {s.on && (
+        <>
+          <h3 style={{ margin: '6px 0 0' }}>🔗 Add it to your TV app</h3>
+          {data.settings.on ? (
+            <>
+              <div className="row">
+                <input readOnly value={full(data.links.m3u)} style={{ flex: 1, minWidth: 240 }} onFocus={(e) => e.target.select()} aria-label="M3U playlist link" />
+                <button type="button" onClick={() => copy(data.links.m3u)}>Copy M3U</button>
+              </div>
+              <div className="row">
+                <input readOnly value={full(data.links.guide)} style={{ flex: 1, minWidth: 240 }} onFocus={(e) => e.target.select()} aria-label="Guide (XMLTV) link" />
+                <button type="button" className="ghost" onClick={() => copy(data.links.guide)}>Copy guide</button>
+              </div>
+              <p className="small muted" style={{ margin: 0 }}>
+                In BingeBandit: <b>Server → Live TV → add a source</b>, paste the M3U link as the playlist and the guide link as the XMLTV guide.
+                Use an address your TV app can reach (set <code>PUBLIC_URL</code> if Den Duty sits behind a proxy). Anyone with the link can watch,
+                so keep it in the family. <button type="button" className="link" onClick={() => void resetLink()}>Make a new link</button>
+              </p>
+            </>
+          ) : <p className="small muted" style={{ margin: 0 }}>Save to get the links.</p>}
+
+          <h3 style={{ margin: '6px 0 0' }}>📻 Sound</h3>
+          <label className="stack small" style={{ gap: 4 }}>Radio station link
+            <input value={s.radioUrl} placeholder="http://subwave.local:8000/stream.mp3" onChange={(e) => set({ radioUrl: e.target.value })} />
+          </label>
+          <p className="small muted" style={{ margin: 0 }}>
+            Any internet radio stream (MP3 or AAC). For a SUB/WAVE station it's the station's address with <code>/stream.mp3</code> on the end. Clips
+            play without their own sound. Empty: no sound.
+          </p>
+          {data.channel.radioError && <p className="small" style={{ margin: 0 }}>⚠️ The radio stopped: {data.channel.radioError}. Santa TV carries on quietly and tries again every two minutes.</p>}
+
+          <h3 style={{ margin: '6px 0 0' }}>🎬 Clips</h3>
+          <div className="row">
+            <label className="row small">Show the tracker for
+              <input type="number" min={15} max={600} value={s.every} style={{ width: 80 }} onChange={(e) => set({ every: Math.round(Number(e.target.value) || 45) })} />
+              seconds, then a clip for
+              <input type="number" min={5} max={30} value={s.clipSec} style={{ width: 70 }} onChange={(e) => set({ clipSec: Math.round(Number(e.target.value) || 12) })} />
+              seconds
+            </label>
+          </div>
+          <label className="row small check-row"><input type="checkbox" checked={s.practice} onChange={(e) => set({ practice: e.target.checked })} /> Before the big night, fly a practice run every 10 minutes (it says "Practice flight" on screen)</label>
+          {s.clips.length > 0 && (
+            <div className="stack" style={{ gap: 8 }}>
+              {s.clips.map((c) => {
+                const st = data.clips[c.id];
+                return (
+                  <div key={c.id} className="row" style={{ alignItems: 'flex-end', borderTop: '1px solid var(--line, rgba(127,127,127,.2))', paddingTop: 8 }}>
+                    <label className="stack small" style={{ gap: 4, flex: 2, minWidth: 160 }}>Name
+                      <input value={c.title} maxLength={60} onChange={(e) => setClip(c.id, { title: e.target.value })} />
+                    </label>
+                    <label className="stack small" style={{ gap: 4, flex: 1, minWidth: 130 }}>Plays in (city)
+                      <input value={c.city} maxLength={60} placeholder="Every break" onChange={(e) => setClip(c.id, { city: e.target.value })} />
+                    </label>
+                    <label className="stack small" style={{ gap: 4, width: 90 }}>Start (s)
+                      <input type="number" min={0} value={c.start ?? ''} placeholder="Auto" onChange={(e) => setClip(c.id, { start: e.target.value === '' ? null : Math.max(0, Math.round(Number(e.target.value))) })} />
+                    </label>
+                    <div className="stack small" style={{ gap: 4, flex: 2, minWidth: 180 }}>
+                      <a href={c.url} target="_blank" rel="noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.url}</a>
+                      <span className="muted">{clipState(st)}</span>
+                    </div>
+                    {st?.state === 'failed' && <button type="button" className="ghost small" onClick={() => void retry(c.id)}>Try again</button>}
+                    {st?.state === 'ready' && data.channel.running && <button type="button" className="ghost small" onClick={() => void playNow(c.id)}>▶ Play now</button>}
+                    <button type="button" className="ghost small" aria-label={`Remove ${c.title}`} onClick={() => remove(c.id)}>✕</button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <label className="stack small" style={{ gap: 4, flex: 3, minWidth: 220 }}>YouTube link (a video or a live stream) or video link
+              <input value={adding.url} placeholder="https://www.youtube.com/watch?v=…" onChange={(e) => setAdding({ ...adding, url: e.target.value })} />
+            </label>
+            <label className="stack small" style={{ gap: 4, flex: 2, minWidth: 140 }}>Name
+              <input value={adding.title} maxLength={60} placeholder="Santa cam" onChange={(e) => setAdding({ ...adding, title: e.target.value })} />
+            </label>
+            <label className="stack small" style={{ gap: 4, flex: 1, minWidth: 130 }}>City (optional)
+              <input value={adding.city} maxLength={60} placeholder="New York" onChange={(e) => setAdding({ ...adding, city: e.target.value })} />
+            </label>
+            <button type="button" onClick={add}>Add clip</button>
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>
+            A clip with a city plays when Santa lands in a place with that name ("New York" plays at New York City, New York); the rest take turns
+            at the breaks, a different stretch each time. Videos are fetched once and kept on your server; a live stream is tuned in to at each
+            break.{!data.tools.ytdlp && ' This server has no yt-dlp, so only direct links to video files work (the Docker image has it).'} You can
+            also drop video files in <code>{data.folder}</code> and they join the breaks.
+          </p>
+        </>
+      )}
+      <div className="row">
+        <button className="primary" onClick={() => void save()}>Save</button>
+        {s.on && <button className="ghost" onClick={() => showPreview()}>Preview now</button>}
+        {s.on && <button className="ghost" onClick={() => showPreview('night')}>Preview the big night</button>}
+      </div>
+      {preview && (
+        <div className="stack">
+          <img src={preview} alt="Santa TV right now" style={{ width: '100%', borderRadius: 12, aspectRatio: '16 / 9' }} />
+          <button className="ghost small" style={{ alignSelf: 'flex-end' }} onClick={() => setPreview(null)}>Close preview</button>
+        </div>
+      )}
+    </div>
+  );
+}

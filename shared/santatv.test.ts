@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { HOLIDAY_DEFAULTS, sleighRoute } from './holiday.ts';
+import { cityMatches, clipWindow, cleanSantaTv, trackerMoment, PRACTICE_LOOP } from './santatv.ts';
+
+test('santa tv: a clip set for a city matches the stop names', () => {
+  assert.equal(cityMatches('New York', 'New York City, New York'), true);
+  assert.equal(cityMatches('new york city', 'New York City, New York'), true);
+  assert.equal(cityMatches('Paris', 'Paris, France'), true);
+  assert.equal(cityMatches('Quebec', 'Québec City, Québec'), true, 'accents and case do not matter');
+  assert.equal(cityMatches('York', 'New York City, New York'), true);
+  assert.equal(cityMatches('Ork', 'New York City, New York'), false, 'whole words only');
+  assert.equal(cityMatches('', 'Paris, France'), false);
+});
+
+test('santa tv: each break shows the next stretch of a long clip', () => {
+  let cur = 0;
+  const seen: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    const w = clipWindow({ start: null }, 108, cur, 12);
+    seen.push(w.from);
+    cur = w.next;
+  }
+  assert.deepEqual(seen.slice(0, 11), [0, 12, 24, 36, 48, 60, 72, 84, 96, 0, 12], 'wraps at the end');
+  assert.equal(clipWindow({ start: 30 }, 108, 50, 12).from, 30, 'a set start always starts there');
+  assert.equal(clipWindow({ start: 200 }, 108, 0, 12).from, 96, 'but not past the end');
+});
+
+test('santa tv: settings are cleaned', () => {
+  const s = cleanSantaTv({ every: 'x', clipSec: 3, clips: Array.from({ length: 80 }, (_, i) => ({ url: `https://e.com/${i}.mp4`, id: 'same' })) }, 't'.repeat(24));
+  assert.equal(s.every, 45);
+  assert.equal(s.clipSec, 5);
+  assert.equal(s.clips.length, 60);
+  assert.equal(new Set(s.clips.map((c) => c.id)).size, 60, 'ids are unique');
+  assert.equal(s.practice, true);
+});
+
+test('santa tv: before the night, a practice flight every ten minutes; on the night, the real thing', () => {
+  const route = sleighRoute({ ...HOLIDAY_DEFAULTS, place: { name: 'Salem', lat: 37.29, lon: -80.05 } }, 'America/New_York', '2026-12-20');
+  const loop = Math.floor(Date.parse('2026-12-20T03:00:00Z') / 1000 / PRACTICE_LOOP) * PRACTICE_LOOP * 1000;
+  assert.equal(trackerMoment(route, new Date(loop + 30_000), true).practice, false, 'a minute of countdown first');
+  const mid = trackerMoment(route, new Date(loop + 300_000), true);
+  assert.equal(mid.practice, true);
+  assert.equal(mid.p.state, 'fly');
+  assert.equal(trackerMoment(route, new Date(loop + 300_000), false).p.state, 'parked', 'practice off: just the countdown');
+  const real = trackerMoment(route, new Date('2026-12-25T03:00:00Z'), true);
+  assert.equal(real.practice, false);
+  assert.equal(real.p.state, 'fly');
+});

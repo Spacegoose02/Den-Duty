@@ -20,7 +20,14 @@ ENV NODE_ENV=production \
     DATA_DIR=/data \
     WEB_DIST=/app/web/dist
 WORKDIR /app
-RUN apk add --no-cache su-exec tzdata
+# ffmpeg, yt-dlp and DejaVu Sans are for Santa TV (the sleigh tracker as a live TV channel): ffmpeg makes the stream,
+# yt-dlp fetches YouTube clips (with Node, already here, for YouTube's JavaScript challenge), the font draws the text.
+ARG TARGETARCH
+RUN apk add --no-cache su-exec tzdata ffmpeg font-dejavu \
+ && case "$TARGETARCH" in arm64) f=yt-dlp_musllinux_aarch64 ;; *) f=yt-dlp_musllinux ;; esac \
+ && wget -qO /usr/local/bin/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$f" \
+ && chmod +x /usr/local/bin/yt-dlp \
+ && printf -- '--js-runtimes node\n--no-cache-dir\n' > /etc/yt-dlp.conf
 COPY package.json package-lock.json ./
 COPY server/package.json server/
 COPY web/package.json web/

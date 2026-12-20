@@ -1,0 +1,187 @@
+// Santa TV: the sleigh tracker as a live TV channel, for BingeBandit, Plex, Jellyfin or any app that takes an M3U.
+// Den Duty draws the tracker itself, breaks away to a short clip every so often (and to a city's own clip when Santa
+// lands there), and plays an internet radio station (a SUB/WAVE Christmas station, say) as the sound.
+// This file holds the settings and the pure parts (what's on, and when), so the server, the settings card and the
+// tests agree.
+import { sleighAt, type SleighPosition, type SleighRoute } from './holiday.ts';
+
+export interface SantaClip {
+  id: string;
+  /** A YouTube (or other yt-dlp) link, or a direct link to a video file. */
+  url: string;
+  title: string;
+  /** Play this clip when Santa lands in a place whose name has this in it ("New York"). Empty: in the rotation. */
+  city: string;
+  /** Seconds into the video to start from. Null: a different stretch of it each time. */
+  start: number | null;
+}
+
+export interface SantaTvSettings {
+  on: boolean;
+  /** The secret part of the channel's links. Parents can reset it. */
+  token: string;
+  /** Seconds of tracker between clip breaks. */
+  every: number;
+  /** How long each clip break lasts, in seconds. */
+  clipSec: number;
+  /** The sound: an internet radio stream (Icecast, SUB/WAVE…). Empty: quiet. */
+  radioUrl: string;
+  /** Before the big night: a sped-up practice flight every 10 minutes, or just the countdown. */
+  practice: boolean;
+  clips: SantaClip[];
+}
+
+export const SANTA_TV_DEFAULTS: Omit<SantaTvSettings, 'token'> = {
+  on: false, every: 45, clipSec: 12, radioUrl: '', practice: true, clips: [],
+};
+
+export const MAX_CLIPS = 60;
+
+const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const int = (v: unknown, lo: number, hi: number, d: number): number => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, n)) : d;
+};
+const isWebUrl = (s: string): boolean => /^https?:\/\/[^\s]+$/i.test(s);
+
+/** Settings from storage or a parent's form. Anything odd falls back to the default; links must be http(s). */
+export function cleanSantaTv(raw: unknown, token: string): SantaTvSettings {
+  const b = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const d = SANTA_TV_DEFAULTS;
+  const seen = new Set<string>();
+  const clips: SantaClip[] = [];
+  for (const c of Array.isArray(b.clips) ? b.clips : []) {
+    if (!c || typeof c !== 'object') continue;
+    const r = c as Record<string, unknown>;
+    const url = text(r.url, 500);
+    if (!isWebUrl(url)) continue;
+    let id = text(r.id, 40).replace(/[^\w-]/g, '');
+    if (!id || seen.has(id)) id = `c${clips.length}-${Math.abs(hash(url)).toString(36)}`;
+    seen.add(id);
+    const start = r.start === null || r.start === undefined || r.start === '' ? null : int(r.start, 0, 6 * 3600, 0);
+    clips.push({ id, url, title: text(r.title, 60) || 'Santa cam', city: text(r.city, 60), start });
+    if (clips.length >= MAX_CLIPS) break;
+  }
+  const radio = text(b.radioUrl, 500);
+  return {
+    on: typeof b.on === 'boolean' ? b.on : d.on,
+    token,
+    every: int(b.every, 15, 600, d.every),
+    clipSec: int(b.clipSec, 5, 30, d.clipSec),
+    radioUrl: isWebUrl(radio) ? radio : '',
+    practice: typeof b.practice === 'boolean' ? b.practice : d.practice,
+    clips,
+  };
+}
+
+/** A small stable hash for ids and cache names. */
+export function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h | 0;
+}
+
+/** Does a clip's city match a stop's name? "New York" matches "New York City, New York"; case and accents don't matter. */
+export function cityMatches(city: string, stopName: string): boolean {
+  const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const c = norm(city);
+  if (!c) return false;
+  const n = ` ${norm(stopName)} `;
+  return n.includes(` ${c} `);
+}
+
+// ---------- what's on ----------
+
+/** The practice flight before the big night: a minute of countdown, then the whole night in nine. */
+export const PRACTICE_LOOP = 600;
+const PRACTICE_WAIT = 60;
+
+export interface TrackerMoment {
+  /** The minute of the sleigh's night being shown (real, or the practice flight's). */
+  min: number;
+  p: SleighPosition;
+  /** A sped-up practice flight rather than the real thing. */
+  practice: boolean;
+}
+
+/**
+ * The moment the channel shows at `now`: the real night while Santa is out, otherwise (with practice on) a
+ * practice flight in a ten-minute loop, or the parked sleigh.
+ */
+export function trackerMoment(route: SleighRoute, now: Date, practice: boolean): TrackerMoment {
+  const realMin = (now.getTime() - Date.parse(`${route.night}T00:00:00Z`)) / 60e3;
+  const real = sleighAt(route, realMin);
+  if (real.state !== 'parked' || !practice) return { min: realMin, p: real, practice: false };
+  const R = route.stops;
+  const sec = (now.getTime() / 1000) % PRACTICE_LOOP;
+  if (sec < PRACTICE_WAIT) return { min: realMin, p: real, practice: false };
+  const a = R[0].t - 10, d = R[R.length - 1].t + 5;
+  const min = a + ((d - a) * (sec - PRACTICE_WAIT)) / (PRACTICE_LOOP - PRACTICE_WAIT);
+  return { min, p: sleighAt(route, min), practice: true };
+}
+
+/** The name to show for a stop. */
+export const stopLabel = (route: SleighRoute, i: number): string => {
+  const s = route.stops[i];
+  return s.northPole ? 'North Pole' : s.home ? route.homeName : s.name;
+};
+
+/** "1 h 23 min", "12 min", "45 s". */
+export function shortDuration(min: number): string {
+  if (min >= 1440) {
+    const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60);
+    return `${d} day${d === 1 ? '' : 's'} ${h} h`;
+  }
+  if (min >= 60) return `${Math.floor(min / 60)} h ${Math.floor(min % 60)} min`;
+  if (min >= 1) return `${Math.ceil(min)} min`;
+  return `${Math.max(0, Math.ceil(min * 60))} s`;
+}
+
+/**
+ * Picks the next stretch of a clip: from its set start, or carrying on from where it stopped last time (wrapping at
+ * the end), so a long video shows something new at every break.
+ */
+export function clipWindow(clip: Pick<SantaClip, 'start'>, duration: number, cursor: number, len: number): { from: number; next: number } {
+  if (!(duration > 0)) return { from: clip.start ?? 0, next: 0 };
+  if (clip.start != null) return { from: Math.min(clip.start, Math.max(0, duration - len)), next: cursor };
+  let from = cursor;
+  if (from + len > duration) from = 0;
+  return { from, next: from + len >= duration - 1 ? 0 : from + len };
+}
+
+/** The channel's M3U playlist. */
+export function m3u(base: string, token: string): string {
+  return [
+    `#EXTM3U url-tvg="${base}/api/santa-tv/${token}.xml"`,
+    `#EXTINF:-1 tvg-id="den-duty-santa-tv" tvg-name="Santa TV" tvg-logo="${base}/api/santa-tv/logo.png" group-title="Holiday",Santa TV`,
+    `${base}/api/santa-tv/${token}/live.m3u8`,
+    '',
+  ].join('\n');
+}
+
+const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const xmltvTime = (d: Date) => `${d.toISOString().replace(/[-:T]/g, '').slice(0, 14)} +0000`;
+
+/** A two-day guide in hour blocks, with the big night called out. */
+export function xmltv(route: SleighRoute, now: Date): string {
+  const night0 = Date.parse(`${route.night}T00:00:00Z`);
+  const flyFrom = night0 + (route.stops[0].t - 120) * 60e3;
+  const flyTo = night0 + (route.stops[route.stops.length - 1].t + 30) * 60e3;
+  const start = Math.floor(now.getTime() / 3600e3) * 3600e3;
+  const out = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<tv generator-info-name="Den Duty">',
+    '  <channel id="den-duty-santa-tv"><display-name>Santa TV</display-name></channel>',
+  ];
+  for (let h = 0; h < 48; h++) {
+    const a = start + h * 3600e3, b = a + 3600e3;
+    const live = b > flyFrom && a < flyTo;
+    const title = live ? 'Santa Tracker LIVE' : a >= flyTo ? 'Santa is back home' : 'Santa Tracker: countdown to takeoff';
+    const desc = live ? `Follow Santa's sleigh around the world, stop by stop, until he reaches ${route.homeName}.`
+      : a >= flyTo ? 'The sleigh is parked at the North Pole until next year.'
+        : 'The North Pole gets ready: workshop news, a practice flight and clips from the Santa cams.';
+    out.push(`  <programme start="${xmltvTime(new Date(a))}" stop="${xmltvTime(new Date(b))}" channel="den-duty-santa-tv"><title>${xml(title)}</title><desc>${xml(desc)}</desc><category>Kids</category></programme>`);
+  }
+  out.push('</tv>', '');
+  return out.join('\n');
+}

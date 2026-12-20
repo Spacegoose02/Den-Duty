@@ -1,0 +1,138 @@
+// Puts Santa TV's frames together from frames.ts's layers: the map picture cropped to the camera, the slow layer
+// (redrawn each second) and the fast layer (every frame). Rendering runs on libuv's threads (renderAsync), so the
+// server keeps answering while the channel plays.
+import zlib from 'node:zlib';
+import { renderAsync } from '@resvg/resvg-js';
+import { H, W, backgroundSvg, camera, clipStripSvg, crawlSvg, crawlText, fastSvg, fontOptions, mapSvg, scene, slowSvg, type FrameInput } from './frames.ts';
+import type { SleighRoute } from '../../../shared/holiday.ts';
+
+const MAP_Y = 76;
+const MAP_H = 512;
+
+type Img = { width: number; height: number; pixels: Buffer };
+
+async function render(svg: string): Promise<Img> {
+  const r = await renderAsync(svg, { font: fontOptions(), background: 'rgba(0,0,0,0)' });
+  return { width: r.width, height: r.height, pixels: r.pixels };
+}
+
+/** Draws premultiplied RGBA `src` over `dst` (same size), skipping clear pixels four bytes at a time. */
+export function over(dst: Buffer, src: Buffer): void {
+  const s32 = new Uint32Array(src.buffer, src.byteOffset, src.length >> 2);
+  const d32 = new Uint32Array(dst.buffer, dst.byteOffset, dst.length >> 2);
+  for (let p = 0; p < s32.length; p++) {
+    const v = s32[p];
+    if (v === 0) continue;
+    const i = p << 2;
+    const a = src[i + 3];
+    if (a === 255) { d32[p] = v; continue; }
+    const ia = 255 - a;
+    dst[i] = src[i] + ((dst[i] * ia + 127) / 255 | 0);
+    dst[i + 1] = src[i + 1] + ((dst[i + 1] * ia + 127) / 255 | 0);
+    dst[i + 2] = src[i + 2] + ((dst[i + 2] * ia + 127) / 255 | 0);
+  }
+}
+
+const routeKey = (r: SleighRoute) => `${r.night}|${r.homeName}|${r.homeT}|${r.stops.length}`;
+
+export class Picture {
+  private bg: Img | null = null;
+  private maps = new Map<string, Promise<Img>>();
+  private slow: { key: string; img: Promise<Img> } | null = null;
+  private strip: { key: string; img: Promise<Img> } | null = null;
+  private crawl: { text: string; img: Promise<Img> } | null = null;
+
+  private async background(): Promise<Img> {
+    this.bg ??= await render(backgroundSvg());
+    return this.bg;
+  }
+
+  private map(route: SleighRoute, follow: boolean): Promise<Img> {
+    const key = `${routeKey(route)}|${follow}`;
+    let m = this.maps.get(key);
+    if (!m) {
+      if (this.maps.size > 4) this.maps.clear();
+      m = render(mapSvg(route, follow));
+      this.maps.set(key, m);
+    }
+    return m;
+  }
+
+  /** One tracker frame (RGBA, opaque). `sec` drives the animation. */
+  async tracker(f: FrameInput, sec: number): Promise<Buffer> {
+    const sc = scene(f);
+    const cam = camera(sc);
+    // Names follow the close-up camera, so they're redrawn more often while the practice flight races along.
+    const slowKey = `${Math.floor(f.now.getTime() / (sc.m.practice ? 250 : 1000))}|${routeKey(f.route)}|${sc.tag}|${cam.follow}`;
+    if (this.slow?.key !== slowKey) this.slow = { key: slowKey, img: render(slowSvg(f, sec, sc, cam)) };
+    const text = crawlText(f, sc);
+    if (this.crawl?.text !== text) this.crawl = { text, img: render(crawlSvg(text).svg) };
+    const [bg, map, slow, crawl, fast] = await Promise.all([
+      this.background(), this.map(f.route, cam.follow), this.slow.img, this.crawl.img, render(fastSvg(f, sec, sc, cam)),
+    ]);
+    const out = Buffer.from(bg.pixels);
+    // The map, cropped to the camera (and wrapped around the date line in the close-up).
+    const row0 = cam.follow ? -cam.oy : -MAP_Y; // picture row for screen row 0
+    const col0 = cam.follow ? -cam.ox : 0;
+    for (let y = MAP_Y; y < MAP_Y + MAP_H; y++) {
+      const my = Math.max(0, Math.min(map.height - 1, y + row0));
+      let x = 0;
+      while (x < W) {
+        const mx = (((x + col0) % map.width) + map.width) % map.width;
+        const n = Math.min(W - x, map.width - mx);
+        map.pixels.copy(out, (y * W + x) * 4, (my * map.width + mx) * 4, (my * map.width + mx + n) * 4);
+        x += n;
+      }
+    }
+    // The crawl, slid along at 110 px a second.
+    const cx = Math.floor((sec * 110) % crawl.width);
+    for (let y = 0; y < 36; y++) {
+      let x = 0;
+      while (x < W) {
+        const sx = (cx + x) % crawl.width;
+        const n = Math.min(W - x, crawl.width - sx);
+        crawl.pixels.copy(out, ((684 + y) * W + x) * 4, (y * crawl.width + sx) * 4, (y * crawl.width + sx + n) * 4);
+        x += n;
+      }
+    }
+    over(out, slow.pixels);
+    over(out, fast.pixels);
+    return out;
+  }
+
+  /** The strip over a clip break, redrawn each second. */
+  stripLayer(f: FrameInput, sec: number, clip: { title: string; city?: string }): Promise<Img> {
+    const key = `${Math.floor(f.now.getTime() / 1000)}|${clip.title}|${clip.city ?? ''}`;
+    if (this.strip?.key !== key) this.strip = { key, img: render(clipStripSvg(f, sec, clip)) };
+    return this.strip.img;
+  }
+}
+
+/** A PNG of an opaque RGBA frame, for previews. */
+export function encodePng(rgba: Buffer, width = W, height = H): Buffer {
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) rgba.copy(raw, y * (width * 4 + 1) + 1, y * width * 4, (y + 1) * width * 4);
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (b: Buffer) => {
+    let c = 0xffffffff;
+    for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc(td));
+    return Buffer.concat([len, td, c]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 6 })), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
