@@ -137,6 +137,8 @@ export interface FrameInput {
   timeZone: string;
   lang: Lang;
   practice: boolean;
+  /** The weather line for the crawl (from Weather Scout), when the home has it linked. */
+  weather?: string | null;
 }
 
 /** What the screen is showing right now, worked out once and shared by the tracker and the clip strip. */
@@ -335,6 +337,7 @@ export function crawlText(f: FrameInput, sc: Scene): string {
   return [
     ...(recent.length ? [`Just visited: ${recent.join(', ')}`] : []),
     plain(hourly),
+    ...(f.weather ? [plain(f.weather)] : []),
     sc.tag === 'PRACTICE FLIGHT' ? 'This is a practice flight. The real one is on the night before Christmas!' : 'Rudolph: shining bright',
     `${R.length - 2} places tonight, each one around ${eta} local time`,
   ].join('     ★     ');
@@ -419,6 +422,24 @@ ${pill(W - 24, 24, sc.tag, tagColor(sc.tag), sec, true)}
 <text x="42" y="615" font-size="19" font-weight="bold" fill="#fff" letter-spacing="1">${esc(kicker)}</text>
 <text x="${kw + 42}" y="616" font-size="24" font-weight="bold" fill="#ffd878">${esc(fit(plain(clip.title), 60))}</text>
 <text x="44" y="664" font-size="22" fill="#fff">${esc(fit(info, 96))}</text>
+</svg>`;
+}
+
+/**
+ * The little bug over a weather break: Weather Scout's channel has its own header and crawl, so Santa TV only adds a
+ * small tag just above that crawl (its mark and where Santa is), and leaves the forecast in view.
+ */
+export function weatherStripSvg(f: FrameInput, sec: number, sc: Scene = scene(f)): string {
+  const info = sc.live ? `${sc.where}  ·  ${f.route.homeName} in ${sc.toHome > 1 ? shortDuration(sc.toHome) : 'moments'}`
+    : sc.m.p.state === 'after' ? 'Santa is back home, sleeping in' : `Santa takes off in ${shortDuration(Math.max(0, sc.toTakeoff))}`;
+  const text = fit(info, 70);
+  const w = Math.min(W - 48, 200 + text.length * 10.6);
+  const x = W - 24 - w, y = 574;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${DEFS}
+<rect x="${x}" y="${y}" width="${w}" height="46" rx="23" fill="#081024" fill-opacity=".86" stroke="#ffd878" stroke-opacity=".5"/>
+${logo(x + 18, y + 30, 22)}
+<circle cx="${x + 172}" cy="${y + 23}" r="5" fill="${tagColor(sc.tag)}" fill-opacity="${(0.45 + 0.55 * Math.abs(Math.cos(sec * Math.PI))).toFixed(2)}"/>
+<text x="${x + 184}" y="${y + 30}" font-size="19" fill="#fff">${esc(text)}</text>
 </svg>`;
 }
 

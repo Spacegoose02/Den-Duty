@@ -3,7 +3,7 @@
 // server keeps answering while the channel plays.
 import zlib from 'node:zlib';
 import { renderAsync } from '@resvg/resvg-js';
-import { H, W, backgroundSvg, camera, clipStripSvg, crawlSvg, crawlText, fastSvg, fontOptions, mapSvg, scene, slowSvg, type FrameInput } from './frames.ts';
+import { H, W, backgroundSvg, camera, clipStripSvg, weatherStripSvg, crawlSvg, crawlText, fastSvg, fontOptions, mapSvg, scene, slowSvg, type FrameInput } from './frames.ts';
 import type { SleighRoute } from '../../../shared/holiday.ts';
 
 const MAP_Y = 76;
@@ -101,9 +101,9 @@ export class Picture {
   }
 
   /** The strip over a clip break, redrawn each second. */
-  stripLayer(f: FrameInput, sec: number, clip: { title: string; city?: string }): Promise<Img> {
-    const key = `${Math.floor(f.now.getTime() / 1000)}|${clip.title}|${clip.city ?? ''}`;
-    if (this.strip?.key !== key) this.strip = { key, img: render(clipStripSvg(f, sec, clip)) };
+  stripLayer(f: FrameInput, sec: number, clip: { title: string; city?: string; weather?: boolean }): Promise<Img> {
+    const key = `${Math.floor(f.now.getTime() / 1000)}|${clip.title}|${clip.city ?? ''}|${!!clip.weather}`;
+    if (this.strip?.key !== key) this.strip = { key, img: render(clip.weather ? weatherStripSvg(f, sec) : clipStripSvg(f, sec, clip)) };
     return this.strip.img;
   }
 }

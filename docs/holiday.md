@@ -75,6 +75,13 @@ VLC or any app that takes an M3U playlist. Set it up in **Settings → 🎄 Holi
   "Now in New York" strip. It plays once per place each night (and on each practice flight).
 - **Drop-in clips**: video files put in `santa-tv/clips` in Den Duty's data folder (`/data/santa-tv/clips` in Docker)
   join the breaks too, named after the file.
+- **Weather breaks from Weather Scout**: when your [Weather Scout](https://github.com/Spacegoose02/weather-scout) server
+  is linked (Settings → Apps → 🌦️ Weather Scout), every third break (you pick) cuts over to Weather Scout's own live
+  channel for 20 seconds: **Rocky's Christmas** by default, or any of its other looks. Its forecast, radar and Rocky's
+  Corner stay in view, with a small Santa TV tag over it saying where Santa is. With no clips set, every break is a
+  weather break. The crawl also gets the weather at home ("Weather Scout in Salem, VA: 28°F and light snow. Perfect
+  sleigh weather!"). Santa TV uses the same app key as the weather card; Weather Scout needs its channel on (it is by
+  default) and counts this as one of its streams (`CHANNEL_MAX_STREAMS`).
 - **Sound**: a radio stream plays the whole time and clips are silent. For a SUB/WAVE station it's the station's
   address with `/stream.mp3` on the end; any MP3 or AAC internet radio works. If the radio drops, the channel carries on
   quietly and tries it again every two minutes.
@@ -99,6 +106,7 @@ for the drawing and a quarter for the encoding.
 | :---: | :---: |
 | <img src="screenshots/holiday/santa-tv-live.png" width="380" alt="Santa TV following the sleigh"><br>On the big night | <img src="screenshots/holiday/santa-tv-clip.png" width="380" alt="A clip break on Santa TV"><br>A clip break (with a test clip) |
 | <img src="screenshots/holiday/santa-tv-countdown.png" width="380" alt="Santa TV before the big night"><br>Before the big night | <img src="screenshots/holiday/santa-tv-settings.png" width="380" alt="Santa TV settings"><br>Settings |
+| <img src="screenshots/holiday/santa-tv-weather.png" width="380" alt="A weather break from Weather Scout's Rocky's Christmas channel"><br>A weather break (Weather Scout's Rocky's Christmas) | |
 
 ## The cam videos
 

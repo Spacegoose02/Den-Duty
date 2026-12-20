@@ -11,10 +11,11 @@ import type { Row } from '../db.ts';
 import { HttpError, parseJson, randomToken } from '../util.ts';
 import { homeInfo, homeToday } from '../chores.ts';
 import { holidaySettings } from './holiday.ts';
+import { weatherLink } from './weather.ts';
 import { sleighRoute } from '../../../shared/holiday.ts';
 import { isLang } from '../../../shared/languages.ts';
 import { cleanSantaTv, m3u, xmltv, type SantaTvSettings } from '../../../shared/santatv.ts';
-import { Channel } from '../santatv/channel.ts';
+import { Channel, crawlWeather } from '../santatv/channel.ts';
 import { ClipStore } from '../santatv/clips.ts';
 import { logoSvg, png } from '../santatv/frames.ts';
 import { Picture, encodePng } from '../santatv/picture.ts';
@@ -70,6 +71,7 @@ export function santaTvRoutes(app: FastifyInstance, db: DatabaseSync): void {
         return [c.id, { state: f.state, live: !!f.live, seconds: f.duration ? Math.round(f.duration) : null, error: f.error ?? null }];
       })),
       folder: st.dropDir,
+      weatherLinked: !!weatherLink(db, homeId).url,
       channel: channels.get(homeId)?.status() ?? { running: false },
     };
   };
@@ -119,6 +121,15 @@ export function santaTvRoutes(app: FastifyInstance, db: DatabaseSync): void {
     return { ok: true };
   });
 
+  // Over to Weather Scout's channel right away, to try it out.
+  app.post('/api/homes/:homeId/santa-tv/weather/play', async (req) => {
+    const ctx = homeCtx(db, req, 'parent');
+    const ch = channels.get(ctx.homeId);
+    if (!ch?.isRunning) throw new HttpError(409, "Nobody's watching Santa TV right now. Tune in first, then try again.");
+    if (!ch.playWeather()) throw new HttpError(409, 'Link Weather Scout in Settings and turn on weather breaks first.');
+    return { ok: true };
+  });
+
   // A still of the channel: now, at a given moment (?at=ISO time), or on the big night (?at=night).
   const previews = new Picture();
   app.get('/api/homes/:homeId/santa-tv/preview.png', async (req, reply) => {
@@ -129,7 +140,8 @@ export function santaTvRoutes(app: FastifyInstance, db: DatabaseSync): void {
     const at = q.at === 'night' ? new Date(Date.parse(`${route.night}T00:00:00Z`) + (route.homeT - 60) * 60e3) : q.at ? new Date(q.at) : new Date();
     if (Number.isNaN(at.getTime())) throw new HttpError(400, 'Pick a time');
     const s = load(ctx.homeId);
-    const f = { route, now: at, timeZone: home.timezone, lang: isLang(home.language) ? home.language : 'en' as const, practice: s.practice };
+    const weather = s.weather ? await crawlWeather(db, ctx.homeId, route.homeName) : null;
+    const f = { route, now: at, timeZone: home.timezone, lang: isLang(home.language) ? home.language : 'en' as const, practice: s.practice, weather };
     const frame = await previews.tracker(f, (at.getTime() / 1000) % 3600);
     return reply.type('image/png').header('cache-control', 'no-store').send(encodePng(frame));
   });
