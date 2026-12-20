@@ -353,6 +353,9 @@ export function SleighTracker({ h, compact = false }: { h: HolidayView; compact?
   const home = R.find((s) => s.home)!;
   const nightLabel = new Date(`${route.night}T12:00:00Z`).toLocaleDateString(lang, { month: 'long', day: 'numeric', timeZone: 'UTC' });
   const eta = new Date(Date.parse(`${route.night}T00:00:00Z`) + route.homeT * 60e3).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', timeZone: h.timezone });
+  // Places Santa has reached so far (the North Pole at either end doesn't count).
+  const places = R.length - 2;
+  const visited = !live || p.state === 'pre' ? 0 : p.state === 'done' ? places : Math.min(places, p.i);
   const stopName = (i: number) => (R[i].northPole ? t('North Pole') : R[i].home ? route.homeName : R[i].name);
 
   let info: ReactNode;
@@ -381,13 +384,14 @@ export function SleighTracker({ h, compact = false }: { h: HolidayView; compact?
     const where = p.state === 'pre' ? t('🛷 The sleigh is being loaded at the North Pole…')
       : p.state === 'done' ? t('🏁 Santa is back at the North Pole. Good night! 💤')
         : toHome <= 1 && toHome > -20 ? t('🎅🏠 Santa is at {home} right now! Look out the window ✨', { home: route.homeName })
-          : p.f < 0.15 ? t('📍 Santa is landing in {a}', { a: stopName(p.i) })
+          : p.landed ? t('🎁 Santa is dropping off presents in {a}', { a: stopName(p.i) })
+            : p.f > 0.85 ? t('📍 Santa is landing in {a}', { a: stopName(p.i + 1) })
             : t('✈️ Flying from {a} to {b}', { a: stopName(p.i), b: stopName(p.i + 1) });
     const etaText = toHome > 60 ? t('in {h} h {m} min', { h: Math.floor(toHome / 60), m: Math.floor(toHome % 60) })
       : toHome > 5 ? t('in {m} min!', { m: Math.ceil(toHome) }) : toHome > -20 ? t('NOW! 👀') : t('Already been here ✔');
     info = (
       <>
-        <div className="sleigh-big">{where}<div className="holiday-sub">🎁 {t('{n} million presents', { n: p.presents.toLocaleString(lang) })} · 🦌 {t('Rudolph: shining bright')}</div></div>
+        <div className="sleigh-big">{where}<div className="holiday-sub">🎁 {t('{n} million presents', { n: p.presents.toLocaleString(lang) })} · 📍 {t('{n} of {total} stops', { n: visited, total: places })} · 🦌 {t('Rudolph: shining bright')}</div></div>
         <div className="sleigh-eta"><span>🏠 {route.homeName}</span><span>{etaText}</span></div>
       </>
     );
@@ -406,11 +410,16 @@ export function SleighTracker({ h, compact = false }: { h: HolidayView; compact?
           <path d={WORLD_LAND} className="sleigh-land" />
           <path d={routePath(R.map((s) => [s.lat, s.lon]))} className="sleigh-route" />
           {donePts.length > 1 && <path d={routePath(donePts)} className="sleigh-done" />}
-          {R.filter((s) => !s.northPole).map((s, i) => {
+          {R.map((s, i) => {
+            if (s.northPole) return null;
             const [x, y] = mapXY(s.lat, s.lon);
-            return <circle key={i} cx={x} cy={y} r={s.home ? 2.6 : 1.4} className={s.home ? 'sleigh-home' : 'sleigh-stop'} />;
+            const been = i <= visited;
+            return <circle key={i} cx={x} cy={y} r={s.home ? 2.6 : been ? 1.6 : 1.2} className={s.home ? 'sleigh-home' : been ? 'sleigh-stop visited' : 'sleigh-stop'} />;
           })}
           <text x={mapXY(home.lat, home.lon)[0] + 3} y={mapXY(home.lat, home.lon)[1] - 3} className="sleigh-label">{route.homeName}</text>
+          {live && p.landed && !R[p.i].home && !R[p.i].northPole && (
+            <text x={sx + 4} y={sy + 9} className="sleigh-label">{stopName(p.i)}</text>
+          )}
           <g transform={`translate(${sx},${sy})`}>
             <circle r={6} className="sleigh-glow" />
             <text fontSize={12} textAnchor="middle" dy={4}>🛷</text>

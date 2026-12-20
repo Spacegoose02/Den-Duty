@@ -293,11 +293,16 @@ export interface SleighPosition {
   state: 'parked' | 'pre' | 'fly' | 'done' | 'after';
   /** The leg: from stops[i] to stops[i + 1], `f` of the way. */
   i: number; f: number; lat: number; lon: number;
+  /** Santa is on the ground at stops[i], dropping off presents, before he takes off for the next stop. */
+  landed: boolean;
   /** Minutes until Santa reaches home (negative once he has been). */
   toHome: number;
   /** Millions of presents delivered so far. */
   presents: number;
 }
+
+/** Minutes Santa spends on the ground at each stop. */
+export const SLEIGH_DWELL = 4;
 
 /** Minutes after 00:00 UTC on the sleigh's night. */
 export const sleighMinute = (r: Pick<SleighRoute, 'night'>, now: Date): number => (now.getTime() - Date.parse(`${r.night}T00:00:00Z`)) / 60e3;
@@ -306,13 +311,17 @@ export function sleighAt(r: SleighRoute, min: number): SleighPosition {
   const R = r.stops;
   const first = R[0], last = R[R.length - 1];
   const presents = Math.max(0, Math.min(2400, Math.round((2400 * (min - R[1].t)) / Math.max(1, R[R.length - 2].t - R[1].t))));
-  const base = { toHome: r.homeT - min, presents };
+  const base = { toHome: r.homeT - min, presents, landed: false };
   if (min < first.t - 120) return { ...base, state: 'parked', i: 0, f: 0, lat: first.lat, lon: first.lon, presents: 0 };
   if (min <= first.t) return { ...base, state: 'pre', i: 0, f: 0, lat: first.lat, lon: first.lon, presents: 0 };
   for (let i = 0; i < R.length - 1; i++) {
     const a = R[i], b = R[i + 1];
-    if (min <= b.t) {
-      const f = (min - a.t) / Math.max(1, b.t - a.t);
+    if (min < b.t) {
+      // He stops at every place for a few minutes (a quarter of the leg at most) before flying on, so the map shows
+      // him visiting each one rather than gliding past.
+      const dwell = a.northPole ? 0 : Math.min(SLEIGH_DWELL, (b.t - a.t) / 4);
+      if (min < a.t + dwell) return { ...base, state: 'fly', i, f: 0, lat: a.lat, lon: a.lon, landed: true };
+      const f = (min - a.t - dwell) / Math.max(1, b.t - a.t - dwell);
       let dl = b.lon - a.lon;
       if (dl > 180) dl -= 360;
       if (dl < -180) dl += 360;

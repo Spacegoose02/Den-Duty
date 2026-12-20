@@ -1013,7 +1013,8 @@ button.link { background: none; border: none; padding: 0; min-height: 0; color: 
 .sleigh-land { fill: rgba(46,204,113,.16); stroke: rgba(126,240,168,.4); stroke-width: .35; stroke-linejoin: round; }
 .sleigh-route { fill: none; stroke: rgba(255,214,120,.35); stroke-width: .7; stroke-dasharray: 2 2; }
 .sleigh-done { fill: none; stroke: #ffd878; stroke-width: 1.2; }
-.sleigh-stop { fill: #fff; }
+.sleigh-stop { fill: #fff; opacity: .55; }
+.sleigh-stop.visited { fill: #ffd878; opacity: 1; }
 .sleigh-home { fill: #ff3b4a; stroke: #ffd878; stroke-width: .8; }
 .sleigh-label { font-size: 7px; fill: #ffd878; font-weight: 700; }
 .sleigh-glow { fill: rgba(255,60,74,.35); animation: sleigh-pulse 1.6s ease-in-out infinite; }
