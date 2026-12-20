@@ -323,6 +323,62 @@ function useLongPress(ms: number, fn: () => void) {
   };
 }
 
+/** One reindeer, facing left, centered on its body. Rudolph gets the red nose. */
+function Reindeer({ x, rudolph, delay }: { x: number; rudolph?: boolean; delay: number }) {
+  return (
+    <g transform={`translate(${x},0)`}>
+      <g className="reindeer" style={{ animationDelay: `${delay}s` }}>
+        <path d="M-1.6,-3 l-.5,-1.8 l-.8,-.3 M-2.1,-4.8 l.2,-.8 M-0.9,-3 l.3,-1.9 l-.5,-.6 M-.6,-4.9 l.7,-.4" className="reindeer-antler" />
+        <path d="M2.6,.4 L3.9,-.6 M-2.1,.9 l-1.8,1.5 M-1.3,1.1 l-1.2,2 M1.6,1.1 l1.9,1.2 M2.3,.9 l2.2,.5" className="reindeer-leg" />
+        <ellipse cx={0} cy={0} rx={3.1} ry={1.45} className="reindeer-body" />
+        <path d="M-2.2,-.6 L-2.6,-2.4" className="reindeer-neck" />
+        <ellipse cx={-3.1} cy={-2.7} rx={1.25} ry={.9} className="reindeer-body" />
+        <circle cx={-3.2} cy={-3} r={.22} fill="#111" />
+        <circle cx={-4.35} cy={-2.5} r={rudolph ? .55 : .35} className={rudolph ? 'reindeer-nose rudolph' : 'reindeer-nose'} />
+      </g>
+    </g>
+  );
+}
+
+const GIFT_COLORS = ['#ff3b4a', '#2ecc71', '#4aa8ff', '#ffd878'];
+
+/** Santa in his sleigh behind three flying reindeer, presents tumbling out. Drawn facing west, around the sleigh. */
+export function SantaSleigh({ east, landed, flying }: { east: boolean; landed: boolean; flying: boolean }) {
+  return (
+    <g transform={`scale(${east ? -1.2 : 1.2},1.2)`} className={`santa${landed ? ' landed' : ''}${flying ? ' flying' : ''}`}>
+      {flying && (
+        <g className="sleigh-gifts">
+          {GIFT_COLORS.map((c, i) => (
+            <g key={c} transform={`translate(${4 + i * 2.2},4)`}>
+              <g className="sleigh-gift" style={{ animationDelay: `${i * (landed ? 0.35 : 0.6)}s` }}>
+                <rect x={-1.2} y={-1.2} width={2.4} height={2.4} rx={.3} fill={c} />
+                <path d="M0,-1.2 V1.2 M-1.2,0 H1.2" stroke="#fff" strokeWidth={.4} />
+              </g>
+            </g>
+          ))}
+        </g>
+      )}
+      <g className="santa-bob">
+        <path d="M-1,2 L-6,.4 M-1,2 L-15,.4 M-1,2 L-24,.4" className="sleigh-reins" />
+        <Reindeer x={-8.5} delay={0} />
+        <Reindeer x={-17.5} delay={0.2} />
+        <Reindeer x={-26.5} rudolph delay={0.4} />
+        <circle cx={12.6} cy={-3.4} r={2.4} className="santa-sack" />
+        <path d="M11.4,-5.6 l1.2,-1.1 l1,1.1" className="santa-sack-tie" />
+        <rect x={6.6} y={-4.6} width={4} height={4.4} rx={1.6} className="santa-coat" />
+        <rect x={6.6} y={-2.2} width={4} height={.7} className="santa-belt" />
+        <circle cx={8.1} cy={-6.4} r={1.35} className="santa-face" />
+        <path d="M6.6,-6.3 Q6.3,-3.6 8.2,-3.4 Q9.6,-3.8 9.5,-6 Q8.1,-5.2 6.6,-6.3 Z" className="santa-beard" />
+        <path d="M6.7,-7.1 L9.6,-7.1 L11.4,-9.6 Z" className="santa-hat" />
+        <rect x={6.5} y={-7.6} width={3.3} height={.8} rx={.4} className="santa-fur" />
+        <circle cx={11.5} cy={-9.7} r={.6} className="santa-fur" />
+        <path d="M0,2.8 Q0,-.5 2.5,-.5 L5.5,-.5 L6.5,-2.6 L15,-2.6 L15,1.2 Q15,3.4 12.5,3.4 L1.2,3.4 Q0,3.4 0,2.8 Z" className="sleigh-body" />
+        <path d="M-2.2,3.6 Q-3.4,5.2 -1.6,5.2 L14,5.2 Q15.8,5.2 15.6,3.8 M2,3.4 L2,5.2 M12,3.4 L12,5.2" className="sleigh-runner" />
+      </g>
+    </g>
+  );
+}
+
 export function SleighTracker({ h, compact = false }: { h: HolidayView; compact?: boolean }) {
   const t = useT();
   const lang = useLang();
@@ -353,6 +409,10 @@ export function SleighTracker({ h, compact = false }: { h: HolidayView; compact?
   const home = R.find((s) => s.home)!;
   const nightLabel = new Date(`${route.night}T12:00:00Z`).toLocaleDateString(lang, { month: 'long', day: 'numeric', timeZone: 'UTC' });
   const eta = new Date(Date.parse(`${route.night}T00:00:00Z`) + route.homeT * 60e3).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', timeZone: h.timezone });
+  // Which way the reindeer face: west on almost every leg, east on the odd one.
+  let heading = live && p.i < R.length - 1 ? R[p.i + 1].lon - R[p.i].lon : -1;
+  if (heading > 180) heading -= 360;
+  if (heading < -180) heading += 360;
   // Places Santa has reached so far (the North Pole at either end doesn't count).
   const places = R.length - 2;
   const visited = !live || p.state === 'pre' ? 0 : p.state === 'done' ? places : Math.min(places, p.i);
@@ -422,7 +482,7 @@ export function SleighTracker({ h, compact = false }: { h: HolidayView; compact?
           )}
           <g transform={`translate(${sx},${sy})`}>
             <circle r={6} className="sleigh-glow" />
-            <text fontSize={12} textAnchor="middle" dy={4}>🛷</text>
+            <SantaSleigh east={heading > 0} landed={live && p.landed} flying={live && p.state === 'fly'} />
           </g>
         </svg>
       </div>
