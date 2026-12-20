@@ -4,12 +4,12 @@
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { hash, type SantaClip } from '../../../shared/santatv.ts';
+import { hash, type ClipWhen, type SantaClip } from '../../../shared/santatv.ts';
 
 export type ClipState = 'queued' | 'downloading' | 'ready' | 'failed';
 export interface ClipFile { state: ClipState; file?: string; duration?: number; error?: string; /** A live stream: tuned in for each break, never saved. */ live?: boolean }
 /** A clip ready to play: a saved file, or (live) a page whose stream is looked up each time. */
-export interface Playable { id: string; title: string; city: string; start: number | null; file: string; duration: number; live?: boolean }
+export interface Playable { id: string; title: string; city: string; start: number | null; file: string; duration: number; live?: boolean; when: ClipWhen }
 
 const VIDEO = /\.(mp4|m4v|mkv|webm|mov|avi|ts)$/i;
 const MAX_SECONDS = 20 * 60;
@@ -183,7 +183,7 @@ export class ClipStore {
         d = { mtime, seconds: await probeSeconds(file) };
         this.durations.set(file, d);
       }
-      if (d.seconds > 0) list.push({ id: `file:${name}`, title: name.replace(VIDEO, '').replace(/[-_]+/g, ' '), city: '', start: null, file, duration: d.seconds });
+      if (d.seconds > 0) list.push({ id: `file:${name}`, title: name.replace(VIDEO, '').replace(/[-_]+/g, ' '), city: '', start: null, file, duration: d.seconds, when: 'any' });
     }
     this.dropped.list = list;
     return list;
@@ -194,8 +194,8 @@ export class ClipStore {
     const out: Playable[] = [];
     for (const c of clips) {
       const st = this.status(c.url);
-      if (st.state === 'ready' && st.live) out.push({ id: c.id, title: c.title, city: c.city, start: null, file: c.url, duration: 0, live: true });
-      else if (st.state === 'ready' && st.file && st.duration) out.push({ id: c.id, title: c.title, city: c.city, start: c.start, file: st.file, duration: st.duration });
+      if (st.state === 'ready' && st.live) out.push({ id: c.id, title: c.title, city: c.city, start: null, file: c.url, duration: 0, live: true, when: c.when });
+      else if (st.state === 'ready' && st.file && st.duration) out.push({ id: c.id, title: c.title, city: c.city, start: c.start, file: st.file, duration: st.duration, when: c.when });
     }
     return [...out, ...(await this.droppedClips())];
   }

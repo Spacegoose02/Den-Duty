@@ -2,7 +2,7 @@
 
 A seasonal layer for kid boards and the family wall, after [Nordpol Card](https://github.com/DKAnord/nordpol-card)
 (MIT, see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). It's **off** until a parent turns it on in
-**Settings → Home → Holiday mode**:
+**Settings → 🎄 Holiday → Holiday mode**:
 
 - **Off** (the default), **On now**, or **On between dates** (for example Dec 1 to Jan 1). With dates it turns itself
   on on the start date and off after the end date, in the home's time zone.
@@ -43,7 +43,7 @@ Grown-ups can nudge the nice meter by hand, on top of what the ledger already sa
   kid's points balance, allowance and stats don't change.
 - **😇 Nice points**: the same the other way, +1 to +10, lifting the meter for two weeks.
 - **Taking one back**: tap ✕ next to it in the family Elf log.
-- **Naughty list cutoff**: Settings → Holiday mode → Nice list → **Naughty list below** (35 by default; 0 turns the
+- **Naughty list cutoff**: Settings → 🎄 Holiday → Holiday mode → Nice list → **Naughty list below** (35 by default; 0 turns the
   naughty list off). A kid under the cutoff gets a red **😈 Naughty** badge, a "Naughty list" card title and a 😈 pin on
   the meter; everyone else gets a green **😇 Nice** badge. A thin line on each meter marks the cutoff, and the family
   wall says "Naughty list" too.
@@ -58,7 +58,7 @@ Grown-ups can nudge the nice meter by hand, on top of what the ledger already sa
 ## 📺 Santa TV
 
 The sleigh tracker as a live TV channel, for [BingeBandit](https://github.com/Spacegoose02/BingeBandit), Plex, Jellyfin,
-VLC or any app that takes an M3U playlist. Set it up in **Settings → Points → 📺 Santa TV**.
+VLC or any app that takes an M3U playlist. Set it up in **Settings → 🎄 Holiday → 📺 Santa TV**.
 
 - **What's on**: a map that follows Santa city by city ("Dropping off presents in Paris, France"), the time until he
   reaches your place, presents and stops so far, and a crawl of elf news and the places he just visited. Before the big
@@ -68,6 +68,9 @@ VLC or any app that takes an M3U playlist. Set it up in **Settings → Points �
   (12 by default), with a "Santa cam" strip saying where Santa is. Paste a **YouTube link** (a video, or a **live
   stream**) or a link to a video file, and give it a name. Each break shows the next stretch of a long video. A live
   stream is tuned in to at each break instead of saved.
+- **Before and on Christmas Eve**: the clips come in two lists. **Before Christmas Eve** clips play during the
+  countdown and the practice flights; **On Christmas Eve** clips play only while Santa is really out. A clip can be
+  moved to the other list, or set to play both times.
 - **City clips**: give a clip a city ("New York") and it plays when Santa lands in a place with that name, under a
   "Now in New York" strip. It plays once per place each night (and on each practice flight).
 - **Drop-in clips**: video files put in `santa-tv/clips` in Den Duty's data folder (`/data/santa-tv/clips` in Docker)

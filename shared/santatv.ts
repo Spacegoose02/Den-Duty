@@ -14,7 +14,15 @@ export interface SantaClip {
   city: string;
   /** Seconds into the video to start from. Null: a different stretch of it each time. */
   start: number | null;
+  /** When it plays: before the big night (countdown and practice flights), on the big night itself, or any time. */
+  when: ClipWhen;
 }
+
+export type ClipWhen = 'before' | 'night' | 'any';
+export const CLIP_WHEN: ClipWhen[] = ['before', 'night', 'any'];
+
+/** Does a clip for `when` play at this point: on the real big night, or not? */
+export const playsNow = (when: ClipWhen, bigNight: boolean): boolean => when === 'any' || (when === 'night') === bigNight;
 
 export interface SantaTvSettings {
   on: boolean;
@@ -59,7 +67,8 @@ export function cleanSantaTv(raw: unknown, token: string): SantaTvSettings {
     if (!id || seen.has(id)) id = `c${clips.length}-${Math.abs(hash(url)).toString(36)}`;
     seen.add(id);
     const start = r.start === null || r.start === undefined || r.start === '' ? null : int(r.start, 0, 6 * 3600, 0);
-    clips.push({ id, url, title: text(r.title, 60) || 'Santa cam', city: text(r.city, 60), start });
+    const when = CLIP_WHEN.includes(r.when as ClipWhen) ? r.when as ClipWhen : 'any';
+    clips.push({ id, url, title: text(r.title, 60) || 'Santa cam', city: text(r.city, 60), start, when });
     if (clips.length >= MAX_CLIPS) break;
   }
   const radio = text(b.radioUrl, 500);

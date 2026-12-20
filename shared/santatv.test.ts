@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HOLIDAY_DEFAULTS, sleighRoute } from './holiday.ts';
-import { cityMatches, clipWindow, cleanSantaTv, trackerMoment, PRACTICE_LOOP } from './santatv.ts';
+import { cityMatches, clipWindow, cleanSantaTv, playsNow, trackerMoment, PRACTICE_LOOP } from './santatv.ts';
 
 test('santa tv: a clip set for a city matches the stop names', () => {
   assert.equal(cityMatches('New York', 'New York City, New York'), true);
@@ -46,4 +46,17 @@ test('santa tv: before the night, a practice flight every ten minutes; on the ni
   const real = trackerMoment(route, new Date('2026-12-25T03:00:00Z'), true);
   assert.equal(real.practice, false);
   assert.equal(real.p.state, 'fly');
+});
+
+test('santa tv: clips can be for before Christmas Eve, the night itself, or both', () => {
+  const s = cleanSantaTv({ clips: [
+    { url: 'https://e.com/a.mp4', when: 'before' }, { url: 'https://e.com/b.mp4', when: 'night' },
+    { url: 'https://e.com/c.mp4' }, { url: 'https://e.com/d.mp4', when: 'sometimes' },
+  ] }, 't'.repeat(24));
+  assert.deepEqual(s.clips.map((c) => c.when), ['before', 'night', 'any', 'any'], 'older clips and odd values play both times');
+  assert.equal(playsNow('before', false), true);
+  assert.equal(playsNow('before', true), false);
+  assert.equal(playsNow('night', false), false, 'not during the countdown or a practice flight');
+  assert.equal(playsNow('night', true), true);
+  assert.equal(playsNow('any', true) && playsNow('any', false), true);
 });
