@@ -62,8 +62,13 @@ VLC or any app that takes an M3U playlist. Set it up in **Settings → 🎄 Holi
 
 - **What's on**: a map that follows Santa city by city ("Dropping off presents in Paris, France"), the time until he
   reaches your place, presents and stops so far, and a crawl of elf news and the places he just visited. Before the big
-  night: the countdown to takeoff and the workshop bars, and (unless you turn it off) a **practice flight** every ten
-  minutes, marked "Practice flight" on screen. Afterwards: "See you next year".
+  night: the countdown to takeoff and the workshop bars (presents wrapped, wish lists read… and the nice list checked
+  twice), and (unless you turn it off) **practice flights** at the real
+  night's pace, marked "Practice flight" on screen. Every five minutes it drops in on a different stop along the
+  route (in flying order, home always among them, a different set each hour), with five minutes of countdown on
+  the hour. Afterwards: "See you next year".
+- **Elf News**: add your own lines to the crawl (up to 20, shown with the elves' news) and pick how fast it moves:
+  slow, normal or fast. The crawl slides on every frame, so it glides rather than jumping.
 - **Clip breaks**: every so often (45 seconds of tracker by default) the channel cuts to a clip for 10 to 15 seconds
   (12 by default), with a "Santa cam" strip saying where Santa is. Paste a **YouTube link** (a video, or a **live
   stream**) or a link to a video file, and give it a name. Each break shows the next stretch of a long video. A live
@@ -72,7 +77,7 @@ VLC or any app that takes an M3U playlist. Set it up in **Settings → 🎄 Holi
   countdown and the practice flights; **On Christmas Eve** clips play only while Santa is really out. A clip can be
   moved to the other list, or set to play both times.
 - **City clips**: give a clip a city ("New York") and it plays when Santa lands in a place with that name, under a
-  "Now in New York" strip. It plays once per place each night (and on each practice flight).
+  "Now in New York" strip. It plays once per place each night (and on each practice drop-in there).
 - **Drop-in clips**: video files put in `santa-tv/clips` in Den Duty's data folder (`/data/santa-tv/clips` in Docker)
   join the breaks too, named after the file.
 - **Weather breaks from Weather Scout**: when your [Weather Scout](https://github.com/Spacegoose02/weather-scout) server

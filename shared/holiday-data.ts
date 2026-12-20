@@ -51,7 +51,7 @@ export const HOLIDAY_TEXT: Record<Lang, HolidayText> = {
       ["Elf Peppermint","What do snowmen wear on their heads? Ice caps!","Dance to your favorite song"],
     ],
     news: ["The elves are painting the last rocking horses 🐴","Rudolph is practicing rooftop landings 🏠","Mrs. Claus is testing new cookies 🍪","New bells are fitted to the sleigh 🔔","The elves are sorting wish lists 📜","Wrapping paper: 4,812 km rolled out 🎁","Santa is trying on his new red suit 🎅","The reindeer get extra oats 🌾","The elf radar is being calibrated 📡","Sleigh GPS is getting new maps 🗺️"],
-    rows: ["🎁 Presents wrapped","📜 Wish lists read","🦌 Reindeer fitness","✨ Magic dust in the tank","🍪 Cookies tasted"],
+    rows: ["🎁 Presents wrapped","📜 Wish lists read","🦌 Reindeer fitness","✨ Magic dust in the tank","🍪 Cookies tasted","✅ Nice list checked twice"],
     afterRows: ["🎁 Presents delivered","😴 Santa","🦌 Reindeer in the stable"],
   },
   es: {
@@ -88,7 +88,7 @@ export const HOLIDAY_TEXT: Record<Lang, HolidayText> = {
       ["Elfo Polvorón","¿Cuál es la música favorita de los elfos? ¡El papel de regalo rap!","Baila tu canción favorita"],
     ],
     news: ["Los elfos están pintando los últimos caballitos de madera 🐴","Rodolfo practica aterrizajes en los tejados 🏠","Mamá Noel prueba nuevas galletas 🍪","Colocan cascabeles nuevos en el trineo 🔔","Los elfos ordenan las cartas de deseos 📜","Papel de regalo: 4.812 km desenrollados 🎁","Papá Noel se prueba su traje rojo nuevo 🎅","Los renos reciben avena extra 🌾","Calibrando el radar de los elfos 📡","El GPS del trineo descarga nuevos mapas 🗺️"],
-    rows: ["🎁 Regalos envueltos","📜 Cartas leídas","🦌 Forma de los renos","✨ Polvo mágico en el tanque","🍪 Galletas probadas"],
+    rows: ["🎁 Regalos envueltos","📜 Cartas leídas","🦌 Forma de los renos","✨ Polvo mágico en el tanque","🍪 Galletas probadas","✅ Lista revisada dos veces"],
     afterRows: ["🎁 Regalos entregados","😴 Papá Noel","🦌 Renos en el establo"],
   },
   fr: {
@@ -125,7 +125,7 @@ export const HOLIDAY_TEXT: Record<Lang, HolidayText> = {
       ["Lutin Truffe","Où dorment les bonshommes de neige ? Sur des matelas d’eau !","Danse sur ta chanson préférée"],
     ],
     news: ["Les lutins peignent les derniers chevaux à bascule 🐴","Rudolphe s’entraîne aux atterrissages sur les toits 🏠","Mère Noël teste de nouveaux biscuits 🍪","De nouveaux grelots sont posés sur le traîneau 🔔","Les lutins trient les listes de souhaits 📜","Papier cadeau : 4 812 km déroulés 🎁","Le Père Noël essaie son nouveau costume rouge 🎅","Les rennes ont droit à une ration extra d’avoine 🌾","Le radar des lutins est en cours de calibrage 📡","Le GPS du traîneau met ses cartes à jour 🗺️"],
-    rows: ["🎁 Cadeaux emballés","📜 Listes de souhaits lues","🦌 Forme des rennes","✨ Poussière magique","🍪 Biscuits goûtés"],
+    rows: ["🎁 Cadeaux emballés","📜 Listes de souhaits lues","🦌 Forme des rennes","✨ Poussière magique","🍪 Biscuits goûtés","✅ Liste vérifiée deux fois"],
     afterRows: ["🎁 Cadeaux livrés","😴 Père Noël","🦌 Rennes à l’écurie"],
   },
 };

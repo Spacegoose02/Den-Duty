@@ -45,7 +45,20 @@ export interface SantaTvSettings {
   weatherEvery: number;
   /** How long a weather break lasts, in seconds. */
   weatherSec: number;
+  /** The family's own lines for the Elf News crawl, shown with the built-in ones. */
+  news: string[];
+  /** How fast the Elf News crawl slides across the screen. */
+  crawlSpeed: CrawlSpeed;
 }
+
+export type CrawlSpeed = 'slow' | 'normal' | 'fast';
+/** Pixels the crawl moves each frame (20 a second) at each speed. */
+export const CRAWL_SPEEDS: Record<CrawlSpeed, { label: string; step: number }> = {
+  slow: { label: 'Slow', step: 4 }, normal: { label: 'Normal', step: 6 }, fast: { label: 'Fast', step: 9 },
+};
+const isCrawlSpeed = (v: unknown): v is CrawlSpeed => typeof v === 'string' && Object.hasOwn(CRAWL_SPEEDS, v);
+export const MAX_NEWS = 20;
+export const NEWS_LEN = 140;
 
 /** Weather Scout's channels, one per look (its /channel/live/<id>/index.m3u8). */
 export const WEATHER_THEMES = {
@@ -58,7 +71,7 @@ const isWeatherTheme = (v: unknown): v is WeatherTheme => typeof v === 'string' 
 
 export const SANTA_TV_DEFAULTS: Omit<SantaTvSettings, 'token'> = {
   on: false, every: 45, clipSec: 12, radioUrl: '', practice: true, clips: [],
-  weather: true, weatherTheme: 'christmas', weatherEvery: 3, weatherSec: 20,
+  weather: true, weatherTheme: 'christmas', weatherEvery: 3, weatherSec: 20, news: [], crawlSpeed: 'normal',
 };
 
 export const MAX_CLIPS = 60;
@@ -102,6 +115,8 @@ export function cleanSantaTv(raw: unknown, token: string): SantaTvSettings {
     weatherTheme: isWeatherTheme(b.weatherTheme) ? b.weatherTheme : d.weatherTheme,
     weatherEvery: int(b.weatherEvery, 1, 10, d.weatherEvery),
     weatherSec: int(b.weatherSec, 10, 60, d.weatherSec),
+    news: (Array.isArray(b.news) ? b.news : []).map((l) => text(l, NEWS_LEN).replace(/\s+/g, ' ')).filter(Boolean).slice(0, MAX_NEWS),
+    crawlSpeed: isCrawlSpeed(b.crawlSpeed) ? b.crawlSpeed : d.crawlSpeed,
   };
 }
 
@@ -123,31 +138,52 @@ export function cityMatches(city: string, stopName: string): boolean {
 
 // ---------- what's on ----------
 
-/** The practice flight before the big night: a minute of countdown, then the whole night in nine. */
-export const PRACTICE_LOOP = 600;
-const PRACTICE_WAIT = 60;
+/**
+ * The practice flights before the big night run at the real night's pace, so what you see is what Christmas Eve will
+ * look like. They can't show the whole night (it takes all of it), so the hour is cut into five-minute stretches:
+ * one of countdown, then eleven drop-ins at different stops along the route, in the order he'll fly them, each
+ * starting a little before he lands. Home is always one of them, and each hour visits a different set of places.
+ */
+export const PRACTICE_STRETCH = 300;
+const PRACTICE_STRETCHES = 12;
+/** How long before landing a drop-in starts, in minutes of the night. */
+const PRACTICE_LEAD = 1.5;
 
 export interface TrackerMoment {
   /** The minute of the sleigh's night being shown (real, or the practice flight's). */
   min: number;
   p: SleighPosition;
-  /** A sped-up practice flight rather than the real thing. */
+  /** A practice flight (at the real pace, at another point in the night) rather than the real thing. */
   practice: boolean;
+}
+
+/** The stops this hour's practice flights drop in on: ten spread along the route, and home. */
+export function practiceStops(route: SleighRoute, hour: number): number[] {
+  const R = route.stops;
+  const n = R.length - 2; // leave out the North Pole at each end
+  const home = R.findIndex((s) => s.home);
+  const shift = (hour * 0.618034) % 1; // a different set every hour
+  const picks = new Set<number>();
+  for (let k = 0; k < PRACTICE_STRETCHES - 2; k++) picks.add(1 + Math.min(n - 1, Math.floor(((k + shift) * n) / (PRACTICE_STRETCHES - 2))));
+  if (home > 0) picks.add(home);
+  return [...picks].sort((a, b) => a - b);
 }
 
 /**
  * The moment the channel shows at `now`: the real night while Santa is out, otherwise (with practice on) a
- * practice flight in a ten-minute loop, or the parked sleigh.
+ * practice flight at the real pace, dropping in somewhere new every five minutes, or the parked sleigh.
  */
 export function trackerMoment(route: SleighRoute, now: Date, practice: boolean): TrackerMoment {
   const realMin = (now.getTime() - Date.parse(`${route.night}T00:00:00Z`)) / 60e3;
   const real = sleighAt(route, realMin);
   if (real.state !== 'parked' || !practice) return { min: realMin, p: real, practice: false };
-  const R = route.stops;
-  const sec = (now.getTime() / 1000) % PRACTICE_LOOP;
-  if (sec < PRACTICE_WAIT) return { min: realMin, p: real, practice: false };
-  const a = R[0].t - 10, d = R[R.length - 1].t + 5;
-  const min = a + ((d - a) * (sec - PRACTICE_WAIT)) / (PRACTICE_LOOP - PRACTICE_WAIT);
+  const s = now.getTime() / 1000;
+  const stretch = Math.floor(s / PRACTICE_STRETCH);
+  const k = stretch % PRACTICE_STRETCHES;
+  if (k === 0) return { min: realMin, p: real, practice: false };
+  const stops = practiceStops(route, Math.floor(stretch / PRACTICE_STRETCHES));
+  const stop = route.stops[stops[(k - 1) % stops.length]];
+  const min = stop.t - PRACTICE_LEAD + (s % PRACTICE_STRETCH) / 60;
   return { min, p: sleighAt(route, min), practice: true };
 }
 

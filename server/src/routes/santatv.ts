@@ -141,7 +141,7 @@ export function santaTvRoutes(app: FastifyInstance, db: DatabaseSync): void {
     if (Number.isNaN(at.getTime())) throw new HttpError(400, 'Pick a time');
     const s = load(ctx.homeId);
     const weather = s.weather ? await crawlWeather(db, ctx.homeId, route.homeName) : null;
-    const f = { route, now: at, timeZone: home.timezone, lang: isLang(home.language) ? home.language : 'en' as const, practice: s.practice, weather };
+    const f = { route, now: at, timeZone: home.timezone, lang: isLang(home.language) ? home.language : 'en' as const, practice: s.practice, weather, news: s.news };
     const frame = await previews.tracker(f, (at.getTime() / 1000) % 3600);
     return reply.type('image/png').header('cache-control', 'no-store').send(encodePng(frame));
   });
