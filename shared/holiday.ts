@@ -48,7 +48,7 @@ export type CamPeriod = (typeof CAM_PERIODS)[number]['name'];
 
 export const HOLIDAY_DEFAULTS: HolidaySettings = {
   mode: 'off', from: null, to: null, day: '12-25', time: '07:00', title: '🎄 Christmas morning', snow: true,
-  elf: true, elfPoints: 5, elfNeedsOk: true, nice: true, naughtyBelow: 35, sleigh: true, eta: '23:59', place: null,
+  elf: true, elfPoints: 5, elfNeedsOk: true, nice: true, naughtyBelow: 35, sleigh: true, eta: '02:00', place: null,
   cams: 'hosted', camUrl: LOCAL_CAMS, camLabels: ['CAM 01 – REINDEER PADDOCK', 'CAM 02 – TOY WORKSHOP', 'CAM 03 – MAILROOM', 'CAM 04 – BAKERY'],
   camLook: 'minimal',
 };
@@ -252,10 +252,46 @@ export function guessPlace(timeZone: string, at: Date): { name: string; lat: num
   return { name: 'Home', lat: 40, lon: Math.max(-170, Math.min(170, off * 15)) };
 }
 
+type Pt = { lat: number; lon: number };
+
 /**
- * Santa's route for the night before the big day, east to west. Every stop is reached at the same local clock time
- * as home (shifted with the ETA), so the route always runs east to west whatever the ETA. Stops too close to home,
- * or that would need an impossible hop, are dropped. Ported from Nordpol Card's sleigh tracker.
+ * A short path through one time zone's places: from the end nearest where Santa comes in (its northern- or
+ * southernmost place) to the other end, nearest neighbour first and then untangled (2-opt).
+ */
+function zonePath<T extends Pt>(pts: T[], from: Pt | null): T[] {
+  if (pts.length < 3) return from && pts.length === 2 && gcdKm(from, pts[1]) < gcdKm(from, pts[0]) ? [pts[1], pts[0]] : pts;
+  const byLat = [...pts].sort((a, b) => b.lat - a.lat);
+  let [first, last] = [byLat[0], byLat[byLat.length - 1]];
+  if (from && gcdKm(from, last) < gcdKm(from, first)) [first, last] = [last, first];
+  const left = pts.filter((p) => p !== first && p !== last);
+  const path = [first];
+  while (left.length) {
+    const at = path[path.length - 1];
+    let k = 0;
+    for (let j = 1; j < left.length; j++) if (gcdKm(at, left[j]) < gcdKm(at, left[k])) k = j;
+    path.push(left.splice(k, 1)[0]);
+  }
+  path.push(last);
+  for (let pass = 0, better = true; better && pass < 20; pass++) {
+    better = false;
+    for (let i = 1; i < path.length - 2; i++) {
+      for (let j = i + 1; j < path.length - 1; j++) {
+        const d = gcdKm(path[i - 1], path[j]) + gcdKm(path[i], path[j + 1]) - gcdKm(path[i - 1], path[i]) - gcdKm(path[j], path[j + 1]);
+        if (d < -0.5) { path.splice(i, j - i + 1, ...path.slice(i, j + 1).reverse()); better = true; }
+      }
+    }
+  }
+  return path;
+}
+
+/** Places closer to home than this (in degrees) are left out: home is the stop there. */
+const NEAR_HOME = 0.25;
+
+/**
+ * Santa's route for the night before the big day, east to west, time zone by time zone. Every place is reached
+ * around the same local time as home (the ETA), so a family watching anywhere sees him arrive in the small hours.
+ * Inside a time zone he sweeps from one end to the other, and home is fitted in so he lands there right at the ETA.
+ * The idea comes from Nordpol Card's sleigh tracker.
  */
 export function sleighRoute(s: Pick<HolidaySettings, 'day' | 'eta' | 'place'>, timeZone: string, today: string, lang: Lang = 'en'): SleighRoute {
   const night = addDays(bigDayDate(s, today), -1);
@@ -264,23 +300,37 @@ export function sleighRoute(s: Pick<HolidaySettings, 'day' | 'eta' | 'place'>, t
   const place = s.place ?? guessPlace(timeZone, homeAt);
   const offH = tzOffsetMin(timeZone, homeAt) / 60;
   const homeT = etaMin - offH * 60;
-  const shift = etaMin - 1439;
   const names = STOP_NAMES[lang] ?? {};
-  let route: SleighStop[] = SLEIGH_STOPS
-    .map(([name, lat, lon, off, local]) => ({ name: names[name] ?? name, lat, lon, t: hm(local) + shift - off * 60 }))
-    .filter((x) => Math.abs(x.t - homeT) >= 8 && Math.hypot(x.lat - place.lat, x.lon - place.lon) >= 4 && x.name.toLowerCase() !== place.name.toLowerCase());
-  route.push({ name: place.name, lat: place.lat, lon: place.lon, t: homeT, home: true });
-  route.sort((a, b) => a.t - b.t);
-  // Drop stops that would need a hop faster than the reindeer go (~6,500 km a minute… it's magic, but not that magic).
-  for (let guard = 0; guard < 40; guard++) {
-    let rm = -1;
-    for (let i = 0; i < route.length - 1; i++) {
-      const a = route[i], b = route[i + 1];
-      if (gcdKm(a, b) / Math.max(b.t - a.t, 1) > 6500 / 60) { rm = b.home ? i : a.home ? i + 1 : i; break; }
-    }
-    if (rm < 0) break;
-    route.splice(rm, 1);
+  const label = (city: string, region: string) => (city === region ? names[city] ?? city : `${names[city] ?? city}, ${names[region] ?? region}`);
+  const home: SleighStop = { name: place.name, lat: place.lat, lon: place.lon, t: homeT, home: true };
+  type Z = { off: number; pts: (SleighStop & { home?: boolean })[] };
+  const zones = new Map<number, Z>();
+  const zone = (off: number) => zones.get(off) ?? (zones.set(off, { off, pts: [] }), zones.get(off)!);
+  for (const [city, region, lat, lon, off] of SLEIGH_STOPS) {
+    if (Math.hypot(lat - place.lat, lon - place.lon) < NEAR_HOME || city.toLowerCase() === place.name.toLowerCase()) continue;
+    zone(off).pts.push({ name: label(city, region), lat, lon, t: 0 });
   }
+  zone(offH).pts.push(home);
+  // Each zone gets the stretch of the night around its own ETA, up to halfway to the next zone's.
+  const list = [...zones.values()].sort((a, b) => b.off - a.off);
+  const mid = (z: Z) => etaMin - z.off * 60;
+  let route: SleighStop[] = [];
+  let from: Pt | null = null;
+  list.forEach((z, k) => {
+    const start = k > 0 ? (mid(list[k - 1]) + mid(z)) / 2 : mid(z) - 30;
+    const end = k < list.length - 1 ? (mid(z) + mid(list[k + 1])) / 2 : mid(z) + 30;
+    const path = zonePath(z.pts, from);
+    const h = path.findIndex((p) => p.home);
+    const spread = (pts: SleighStop[], a: number, b: number) => pts.forEach((p, i) => { p.t = Math.round((a + ((b - a) * (i + 0.5)) / pts.length) * 10) / 10; });
+    if (h < 0) spread(path, start, end);
+    else {
+      spread(path.slice(0, h), start, homeT - 1);
+      spread(path.slice(h + 1), homeT + SLEIGH_DWELL + 1, end);
+    }
+    route.push(...path);
+    from = path[path.length - 1];
+  });
+  route.sort((a, b) => a.t - b.t);
   route = [
     { name: 'North Pole', lat: 84, lon: 179.5, t: route[0].t - 45, northPole: true },
     ...route,
@@ -293,11 +343,16 @@ export interface SleighPosition {
   state: 'parked' | 'pre' | 'fly' | 'done' | 'after';
   /** The leg: from stops[i] to stops[i + 1], `f` of the way. */
   i: number; f: number; lat: number; lon: number;
+  /** Santa is on the ground at stops[i], dropping off presents, before he takes off for the next stop. */
+  landed: boolean;
   /** Minutes until Santa reaches home (negative once he has been). */
   toHome: number;
   /** Millions of presents delivered so far. */
   presents: number;
 }
+
+/** Minutes Santa spends on the ground at each stop. */
+export const SLEIGH_DWELL = 4;
 
 /** Minutes after 00:00 UTC on the sleigh's night. */
 export const sleighMinute = (r: Pick<SleighRoute, 'night'>, now: Date): number => (now.getTime() - Date.parse(`${r.night}T00:00:00Z`)) / 60e3;
@@ -306,13 +361,17 @@ export function sleighAt(r: SleighRoute, min: number): SleighPosition {
   const R = r.stops;
   const first = R[0], last = R[R.length - 1];
   const presents = Math.max(0, Math.min(2400, Math.round((2400 * (min - R[1].t)) / Math.max(1, R[R.length - 2].t - R[1].t))));
-  const base = { toHome: r.homeT - min, presents };
+  const base = { toHome: r.homeT - min, presents, landed: false };
   if (min < first.t - 120) return { ...base, state: 'parked', i: 0, f: 0, lat: first.lat, lon: first.lon, presents: 0 };
   if (min <= first.t) return { ...base, state: 'pre', i: 0, f: 0, lat: first.lat, lon: first.lon, presents: 0 };
   for (let i = 0; i < R.length - 1; i++) {
     const a = R[i], b = R[i + 1];
-    if (min <= b.t) {
-      const f = (min - a.t) / Math.max(1, b.t - a.t);
+    if (min < b.t) {
+      // He stops at every place (a third of the leg at most, a few minutes at home) before flying on, so the map
+      // shows him visiting each one rather than gliding past.
+      const dwell = a.northPole ? 0 : Math.min(SLEIGH_DWELL, a.home ? b.t - a.t - 0.5 : (b.t - a.t) / 3);
+      if (min < a.t + dwell) return { ...base, state: 'fly', i, f: 0, lat: a.lat, lon: a.lon, landed: true };
+      const f = (min - a.t - dwell) / Math.max(1, b.t - a.t - dwell);
       let dl = b.lon - a.lon;
       if (dl > 180) dl -= 360;
       if (dl < -180) dl += 360;

@@ -18,8 +18,10 @@ A seasonal layer for kid boards and the family wall, after [Nordpol Card](https:
 - **Nice list meter**: read from the points ledger, nothing new to track. Chores done over the last two weeks make most
   of it; bonus chores, quick rewards and elf tasks push it up; penalties pull it down a little. The **elf log** is the
   latest ledger lines. The wall shows each kid's score.
-- **🛷 Where is Santa?**: on the night before the big day, Santa flies east to west across a world map and lands at your
-  place at the time you set (11:59 PM by default). Before that, the workshop status fills up and the elves post news.
+- **🛷 Where is Santa?**: on the night before the big day, Santa flies east to west across a world map, visiting
+  about 290 places (Christmas countries, every US state, Canada's provinces), each one around the same local time as
+  yours. He lands at your place at the time you set (2:00 AM by default), stops a moment at every place, and the map
+  names each city and state as he goes. Before that, the workshop status fills up and the elves post news.
   Hold the title, or tap **✈️ Test flight**, to fly the whole night in a minute. Set your place in Settings (or tap
   **Use this device's location**); without one the sleigh lands somewhere on your time zone line.
 - **📹 North Pole cams**: four looping scenes (reindeer paddock, toy workshop, mailroom, bakery) that change with the
