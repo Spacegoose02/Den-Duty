@@ -1,8 +1,8 @@
 // Santa TV's live stream for one home. While someone is watching, Den Duty draws the tracker 10 times a second,
 // breaks away to a clip every so often (or to a city's clip when Santa lands there), and pipes the pictures into
 // ffmpeg, which adds the radio and writes a rolling HLS playlist. Nobody watching for a minute: it stops.
-import { spawn, type ChildProcessByStdio, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { Readable, Writable } from 'node:stream';
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { Writable } from 'node:stream';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,6 +20,13 @@ import { Picture, over } from './picture.ts';
 import type { ClipStore, Playable } from './clips.ts';
 
 export const FPS = 20;
+/** The sound: 48 kHz, stereo, 16-bit. */
+const RATE = 48000;
+const AUDIO_FRAME = (RATE / FPS) * 4;
+const AUDIO_MAX = RATE * 4 * 4;
+const SILENCE = Buffer.alloc(AUDIO_FRAME);
+/** How long to wait before trying a radio that stopped again. */
+const RADIO_RETRY = 30_000;
 const FRAME = W * H * 4;
 /** Seconds without a viewer before the stream stops. */
 const IDLE = 60;
@@ -38,7 +45,9 @@ export class Channel {
   error: string | null = null;
   /** Why the last weather break didn't come through, if it didn't. */
   weatherError: string | null = null;
-  private enc: ChildProcessByStdio<Writable, null, Readable> | null = null;
+  private enc: ChildProcess | null = null;
+  private encIn: Writable | null = null;
+  private encAudio: Writable | null = null;
   private running = false;
   private t0 = 0;
   private written = 0;
@@ -46,8 +55,9 @@ export class Channel {
   private picture = new Picture();
   private ctx: Ctx | null = null;
   private ctxAt = 0;
-  private radioUrl = '';
-  private silentUntil = 0;
+  /** The radio, decoded to raw sound by its own ffmpeg, so a radio that drops never stops the picture. */
+  private radio: { url: string; proc: ChildProcess; chunks: Buffer[]; len: number; playing: boolean } | null = null;
+  private radioRetryAt = 0;
   // What's on.
   private mode: 'tracker' | 'clip' = 'tracker';
   private segEnd = 0;
@@ -112,61 +122,114 @@ export class Channel {
   stop(): void {
     this.running = false;
     this.endClip();
+    this.stopRadio();
     const enc = this.enc;
     this.enc = null;
-    if (enc) { enc.stdin.destroy(); enc.kill('SIGTERM'); setTimeout(() => enc.kill('SIGKILL'), 3000).unref(); }
+    if (enc) { this.encIn?.destroy(); this.encAudio?.destroy(); enc.kill('SIGTERM'); setTimeout(() => enc.kill('SIGKILL'), 3000).unref(); }
     fs.rmSync(this.dir, { recursive: true, force: true });
   }
 
   private spawnEncoder(): void {
-    const ctx = this.context();
-    this.radioUrl = Date.now() < this.silentUntil ? '' : ctx.s.radioUrl;
-    const audio = this.radioUrl
-      ? ['-thread_queue_size', '1024', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_on_network_error', '1', '-reconnect_delay_max', '10', '-rw_timeout', '15000000', '-i', this.radioUrl]
-      : ['-re', '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000'];
+    // Pictures come in on stdin and sound on a fourth pipe, both written here frame by frame, so they always keep time
+    // with each other. The options are the rawvideo and s16le demuxers' own, which every ffmpeg since 5.1 knows.
     const args = [
       '-hide_banner', '-loglevel', 'error',
-      '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-framerate', String(FPS), '-thread_queue_size', '64', '-i', 'pipe:0',
-      ...audio,
+      // Both are fully described, so there's nothing to probe (probing would wait for seconds of them to arrive).
+      '-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${W}x${H}`, '-framerate', String(FPS), '-probesize', '32', '-analyzeduration', '0', '-i', 'pipe:0',
+      '-f', 's16le', '-sample_rate', String(RATE), '-ch_layout', 'stereo', '-probesize', '32', '-analyzeduration', '0', '-i', 'pipe:3',
       '-map', '0:v', '-map', '1:a',
       '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'main', '-pix_fmt', 'yuv420p',
       '-g', String(FPS * 2), '-keyint_min', String(FPS * 2), '-sc_threshold', '0', '-b:v', '2500k', '-maxrate', '3000k', '-bufsize', '6000k',
-      '-af', 'aresample=async=1000', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
+      '-c:a', 'aac', '-b:a', '128k',
       '-f', 'hls', '-hls_time', '2', '-hls_list_size', '10',
       '-hls_flags', 'delete_segments+independent_segments+omit_endlist+temp_file',
       '-hls_segment_filename', path.join(this.dir, 'seg_%06d.ts'), this.playlist,
     ];
     let err = '';
-    const enc = spawn('ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe'] });
+    const enc = spawn('ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe', 'pipe'] });
     this.enc = enc;
+    this.encIn = enc.stdin as Writable;
+    this.encAudio = enc.stdio[3] as Writable;
     this.t0 = Date.now();
     this.written = 0;
-    enc.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
-    enc.stdin.on('error', () => { /* the encoder went away; 'close' deals with it */ });
+    enc.stderr!.on('data', (d) => { if (err.length < 8000) err += d; });
+    this.encIn.on('error', () => { /* the encoder went away; 'close' deals with it */ });
+    this.encAudio.on('error', () => { /* same */ });
     enc.on('error', (e) => { this.error = (e as NodeJS.ErrnoException).code === 'ENOENT' ? "ffmpeg isn't installed" : e.message; });
     enc.on('close', (code) => {
       if (this.enc !== enc) return;
       this.enc = null;
       if (!this.running) return;
-      const why = err.trim().split('\n').pop() ?? `ffmpeg stopped (${code})`;
-      if (this.radioUrl) {
-        // Most likely the radio: carry on quietly and try the radio again in two minutes.
-        this.radioError = why;
-        this.silentUntil = Date.now() + 120_000;
-      } else this.error = why;
+      this.error = ffmpegError(err) ?? `ffmpeg stopped (${code})`;
       if (this.error === "ffmpeg isn't installed") { this.running = false; return; }
-      setTimeout(() => { if (this.running && !this.enc) this.spawnEncoder(); }, 1000);
+      setTimeout(() => { if (this.running && !this.enc) this.spawnEncoder(); }, 2000);
     });
   }
 
-  /** Writes a frame, waiting (briefly) when ffmpeg is behind. */
+  /** Starts (or restarts) the radio, decoded to 48 kHz stereo and kept a few seconds ahead. */
+  private startRadio(url: string): void {
+    this.stopRadio();
+    let err = '';
+    const proc = spawn('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-nostdin',
+      ...(/^https?:/i.test(url) ? ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '10', '-rw_timeout', '20000000'] : []),
+      '-i', url, '-vn', '-f', 's16le', '-ar', String(RATE), '-ac', '2', 'pipe:1',
+    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const r = { url, proc, chunks: [] as Buffer[], len: 0, playing: false };
+    this.radio = r;
+    proc.stderr!.on('data', (d) => { if (err.length < 8000) err += d; });
+    proc.stdout!.on('data', (d: Buffer) => {
+      r.chunks.push(d);
+      r.len += d.length;
+      if (this.radioError) this.radioError = null;
+      // Keep a few seconds ready and no more: wait to read on (a station's burst, or a plain file read at full speed).
+      if (r.len > AUDIO_MAX) proc.stdout!.pause();
+    });
+    proc.on('error', (e) => { this.radioError = (e as NodeJS.ErrnoException).code === 'ENOENT' ? "ffmpeg isn't installed" : e.message; });
+    proc.on('close', (code) => {
+      if (this.radio !== r) return;
+      this.radio = null;
+      this.radioError = ffmpegError(err) ?? `the radio stopped (${code})`;
+      this.radioRetryAt = Date.now() + RADIO_RETRY;
+    });
+  }
+
+  private stopRadio(): void {
+    const r = this.radio;
+    this.radio = null;
+    if (r) { r.proc.stdout?.destroy(); r.proc.kill('SIGKILL'); }
+  }
+
+  /** One frame's worth of sound: the radio's, or quiet while it isn't there (or is catching up). */
+  private audioChunk(): Buffer {
+    const r = this.radio;
+    if (!r || (!r.playing && r.len < AUDIO_FRAME * (FPS / 2))) return SILENCE;
+    if (r.len < AUDIO_FRAME) { r.playing = false; return SILENCE; } // ran dry: wait for half a second again
+    r.playing = true;
+    const out = Buffer.allocUnsafe(AUDIO_FRAME);
+    let at = 0;
+    while (at < AUDIO_FRAME) {
+      const c = r.chunks[0];
+      const n = Math.min(c.length, AUDIO_FRAME - at);
+      c.copy(out, at, 0, n);
+      at += n;
+      if (n === c.length) r.chunks.shift(); else r.chunks[0] = c.subarray(n);
+    }
+    r.len -= AUDIO_FRAME;
+    if (r.len < AUDIO_MAX / 2) r.proc.stdout?.resume();
+    return out;
+  }
+
+  /** Writes a frame and its sound, waiting (briefly) when ffmpeg is behind. */
   private async write(frame: Buffer): Promise<void> {
-    const enc = this.enc;
-    if (!enc || enc.stdin.destroyed) return;
-    if (!enc.stdin.write(frame)) {
+    const vin = this.encIn, ain = this.encAudio;
+    if (!this.enc || !vin || vin.destroyed || !ain || ain.destroyed) return;
+    ain.write(this.audioChunk());
+    if (!vin.write(frame)) {
       await new Promise<void>((resolve) => {
-        const t = setTimeout(resolve, 1000);
-        enc.stdin.once('drain', () => { clearTimeout(t); resolve(); });
+        const done = () => { clearTimeout(t); vin.off('drain', done); resolve(); };
+        const t = setTimeout(done, 1000);
+        vin.once('drain', done);
       });
     }
     this.written++;
@@ -176,16 +239,10 @@ export class Channel {
     while (this.running) {
       if (Date.now() - this.lastSeen > IDLE * 1000) { this.stop(); return; }
       if (!this.enc) { await sleep(200); continue; }
-      // The radio was changed in Settings, or it's time to try it again after it failed: start over with it.
-      const wantRadio = Date.now() < this.silentUntil ? '' : this.context().s.radioUrl;
-      if (wantRadio !== this.radioUrl) {
-        if (wantRadio) this.radioError = null;
-        const enc = this.enc;
-        this.enc = null;
-        enc.stdin.destroy(); enc.kill('SIGTERM');
-        this.spawnEncoder();
-        continue;
-      }
+      // The radio was changed in Settings, or it's time to try it again after it dropped.
+      const wantRadio = this.context().s.radioUrl;
+      if (!wantRadio) { if (this.radio) this.stopRadio(); this.radioError = null; }
+      else if (this.radio ? this.radio.url !== wantRadio : Date.now() >= this.radioRetryAt) this.startRadio(wantRadio);
       const due = Math.floor(((Date.now() - this.t0) * FPS) / 1000);
       if (this.written >= due) { await sleep(Math.max(1, this.t0 + ((this.written + 1) * 1000) / FPS - Date.now())); continue; }
       try {
@@ -378,6 +435,18 @@ function weatherWhy(err: string): string {
   if (/404/.test(last)) return "Weather Scout's channel isn't on (CHANNEL=false), or this Weather Scout is too old to have it.";
   if (/503|Service Unavailable/i.test(last)) return 'Weather Scout is busy: it may already be playing its most channels at once (CHANNEL_MAX_STREAMS).';
   return last ? `Weather Scout's channel didn't come through: ${last.slice(0, 200)}` : "Weather Scout's channel didn't come through.";
+}
+
+/**
+ * The useful part of what ffmpeg said when it gave up. Its last line is often just "Error opening input files: …";
+ * the line before names the address and the actual reason (404, 401, connection refused…).
+ */
+export function ffmpegError(stderr: string): string | null {
+  const lines = stderr.split('\n').map((l) => l.replace(/^\[[^\]]+\]\s*/, '').trim()).filter(Boolean);
+  if (!lines.length) return null;
+  const generic = /^(Error opening (input|output) files?|Conversion failed|Exiting normally)/i;
+  const specific = lines.filter((l) => !generic.test(l));
+  return (specific.length ? specific.slice(-2).join(' · ') : lines[lines.length - 1]).slice(0, 300);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
