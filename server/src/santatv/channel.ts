@@ -11,7 +11,7 @@ import { homeInfo, homeToday } from '../chores.ts';
 import { holidaySettings } from '../routes/holiday.ts';
 import { sleighRoute, type SleighRoute } from '../../../shared/holiday.ts';
 import { isLang, type Lang } from '../../../shared/languages.ts';
-import { cityMatches, clipWindow, stopLabel, type SantaTvSettings } from '../../../shared/santatv.ts';
+import { cityMatches, clipWindow, playsNow, stopLabel, type SantaTvSettings } from '../../../shared/santatv.ts';
 import { H, W, scene, type FrameInput } from './frames.ts';
 import { Picture, over } from './picture.ts';
 import type { ClipStore, Playable } from './clips.ts';
@@ -222,13 +222,16 @@ export class Channel {
       this.mode = 'tracker';
       this.segEnd = nowMs + ctx.s.every * 1000;
     }
-    // A city's clip: when Santa lands somewhere a clip is set for (once per place each night, or each practice loop).
+    // Clips for the big night play only on the real night; the "before" ones during the countdown and practice flights.
     const sc = scene(f);
+    const bigNight = sc.live && !sc.m.practice;
+    const onNow = clips.filter((c) => playsNow(c.when, bigNight));
+    // A city's clip: when Santa lands somewhere a clip is set for (once per place each night, or each practice loop).
     if (sc.live && sc.p.landed && sc.p.state === 'fly') {
       const name = stopLabel(ctx.route, sc.p.i);
       const key = `${ctx.route.night}|${sc.m.practice ? Math.floor(nowMs / 600_000) : 'real'}|${sc.p.i}`;
       if (!this.fired.has(key)) {
-        const hit = clips.find((c) => c.city && cityMatches(c.city, name));
+        const hit = onNow.find((c) => c.city && cityMatches(c.city, name));
         if (hit) {
           this.fired.add(key);
           this.queued.push({ ...hit, city: hit.city });
@@ -243,7 +246,7 @@ export class Channel {
     if (this.queued.length) { this.startClip(this.queued.shift()!, ctx); return; }
     if (!this.segEnd) this.segEnd = nowMs + ctx.s.every * 1000;
     if (nowMs < this.segEnd) return;
-    const pool = clips.filter((c) => !c.city);
+    const pool = onNow.filter((c) => !c.city);
     if (!pool.length) { this.segEnd = nowMs + ctx.s.every * 1000; return; }
     this.startClip(pool[this.rotation++ % pool.length], ctx);
   }

@@ -3,7 +3,13 @@ import { useEffect, useState } from 'react';
 import { askConfirm } from './Dialogs.tsx';
 import { api } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
-import type { SantaClip, SantaTvSettings } from '../../../shared/santatv.ts';
+import type { ClipWhen, SantaClip, SantaTvSettings } from '../../../shared/santatv.ts';
+
+const GROUPS: { when: ClipWhen; title: string; about: string }[] = [
+  { when: 'before', title: '🎄 Before Christmas Eve', about: 'Play during the countdown and the practice flights.' },
+  { when: 'night', title: '🎅 On Christmas Eve', about: 'Play only while Santa is really out delivering.' },
+  { when: 'any', title: '✨ Both', about: 'Play before and on Christmas Eve.' },
+];
 
 interface ClipStatus { state: 'queued' | 'downloading' | 'ready' | 'failed'; live: boolean; seconds: number | null; error: string | null }
 interface SantaTvData {
@@ -29,7 +35,8 @@ export function SantaTvCard() {
   const [data, reload] = useLoad<SantaTvData>(`${base}/santa-tv`);
   const [draft, setDraft] = useState<SantaTvSettings | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [adding, setAdding] = useState({ url: '', title: '', city: '' });
+  const blank = { url: '', title: '', city: '' };
+  const [adding, setAdding] = useState<Record<ClipWhen, typeof blank>>({ before: blank, night: blank, any: blank });
   useEffect(() => { if (data) setDraft(data.settings); }, [data]);
   // While a clip is being fetched, look again every few seconds.
   const busy = data && Object.values(data.clips).some((c) => c.state === 'queued' || c.state === 'downloading');
@@ -51,12 +58,13 @@ export function SantaTvCard() {
       await reload();
     } catch (e) { toast((e as Error).message); }
   };
-  const add = () => {
-    const url = adding.url.trim();
+  const addClip = (when: ClipWhen) => {
+    const a = adding[when];
+    const url = a.url.trim();
     if (!/^https?:\/\//i.test(url)) { toast('Paste a YouTube link or a link to a video'); return; }
-    const clip: SantaClip = { id: newId(), url, title: adding.title.trim() || 'Santa cam', city: adding.city.trim(), start: null };
+    const clip: SantaClip = { id: newId(), url, title: a.title.trim() || 'Santa cam', city: a.city.trim(), start: null, when };
     const next = { ...s, clips: [...s.clips, clip] };
-    setAdding({ url: '', title: '', city: '' });
+    setAdding({ ...adding, [when]: blank });
     void save(next);
   };
   const remove = (id: string) => void save({ ...s, clips: s.clips.filter((c) => c.id !== id) });
@@ -125,50 +133,69 @@ export function SantaTvCard() {
             </label>
           </div>
           <label className="row small check-row"><input type="checkbox" checked={s.practice} onChange={(e) => set({ practice: e.target.checked })} /> Before the big night, fly a practice run every 10 minutes (it says "Practice flight" on screen)</label>
-          {s.clips.length > 0 && (
-            <div className="stack" style={{ gap: 8 }}>
-              {s.clips.map((c) => {
-                const st = data.clips[c.id];
-                return (
-                  <div key={c.id} className="row" style={{ alignItems: 'flex-end', borderTop: '1px solid var(--line, rgba(127,127,127,.2))', paddingTop: 8 }}>
-                    <label className="stack small" style={{ gap: 4, flex: 2, minWidth: 160 }}>Name
-                      <input value={c.title} maxLength={60} onChange={(e) => setClip(c.id, { title: e.target.value })} />
-                    </label>
-                    <label className="stack small" style={{ gap: 4, flex: 1, minWidth: 130 }}>Plays in (city)
-                      <input value={c.city} maxLength={60} placeholder="Every break" onChange={(e) => setClip(c.id, { city: e.target.value })} />
-                    </label>
-                    <label className="stack small" style={{ gap: 4, width: 90 }}>Start (s)
-                      <input type="number" min={0} value={c.start ?? ''} placeholder="Auto" onChange={(e) => setClip(c.id, { start: e.target.value === '' ? null : Math.max(0, Math.round(Number(e.target.value))) })} />
-                    </label>
-                    <div className="stack small" style={{ gap: 4, flex: 2, minWidth: 180 }}>
-                      <a href={c.url} target="_blank" rel="noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.url}</a>
-                      <span className="muted">{clipState(st)}</span>
+          {GROUPS.filter((g) => g.when !== 'any' || s.clips.some((c) => c.when === 'any')).map((g) => {
+            const list = s.clips.filter((c) => c.when === g.when);
+            const add = adding[g.when];
+            const setAdd = (patch: Partial<typeof add>) => setAdding({ ...adding, [g.when]: { ...add, ...patch } });
+            return (
+              <div key={g.when} className="stack" style={{ gap: 8, padding: 12, borderRadius: 12, border: '1px solid var(--line, rgba(127,127,127,.25))' }}>
+                <div>
+                  <h4 style={{ margin: 0 }}>{g.title}</h4>
+                  <p className="small muted" style={{ margin: 0 }}>{g.about}</p>
+                </div>
+                {list.length === 0 && <p className="small muted" style={{ margin: 0 }}>No clips yet.</p>}
+                {list.map((c) => {
+                  const st = data.clips[c.id];
+                  return (
+                    <div key={c.id} className="row" style={{ alignItems: 'flex-end', borderTop: '1px solid var(--line, rgba(127,127,127,.2))', paddingTop: 8 }}>
+                      <label className="stack small" style={{ gap: 4, flex: 2, minWidth: 160 }}>Name
+                        <input value={c.title} maxLength={60} onChange={(e) => setClip(c.id, { title: e.target.value })} />
+                      </label>
+                      <label className="stack small" style={{ gap: 4, flex: 1, minWidth: 130 }}>Plays in (city)
+                        <input value={c.city} maxLength={60} placeholder="Every break" onChange={(e) => setClip(c.id, { city: e.target.value })} />
+                      </label>
+                      <label className="stack small" style={{ gap: 4, width: 90 }}>Start (s)
+                        <input type="number" min={0} value={c.start ?? ''} placeholder="Auto" onChange={(e) => setClip(c.id, { start: e.target.value === '' ? null : Math.max(0, Math.round(Number(e.target.value))) })} />
+                      </label>
+                      <label className="stack small" style={{ gap: 4, width: 130 }}>Plays
+                        <select value={c.when} onChange={(e) => setClip(c.id, { when: e.target.value as ClipWhen })}>
+                          <option value="before">Before</option>
+                          <option value="night">Christmas Eve</option>
+                          <option value="any">Both</option>
+                        </select>
+                      </label>
+                      <div className="stack small" style={{ gap: 4, flex: 2, minWidth: 180 }}>
+                        <a href={c.url} target="_blank" rel="noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.url}</a>
+                        <span className="muted">{clipState(st)}</span>
+                      </div>
+                      {st?.state === 'failed' && <button type="button" className="ghost small" onClick={() => void retry(c.id)}>Try again</button>}
+                      {st?.state === 'ready' && data.channel.running && <button type="button" className="ghost small" onClick={() => void playNow(c.id)}>▶ Play now</button>}
+                      <button type="button" className="ghost small" aria-label={`Remove ${c.title}`} onClick={() => remove(c.id)}>✕</button>
                     </div>
-                    {st?.state === 'failed' && <button type="button" className="ghost small" onClick={() => void retry(c.id)}>Try again</button>}
-                    {st?.state === 'ready' && data.channel.running && <button type="button" className="ghost small" onClick={() => void playNow(c.id)}>▶ Play now</button>}
-                    <button type="button" className="ghost small" aria-label={`Remove ${c.title}`} onClick={() => remove(c.id)}>✕</button>
+                  );
+                })}
+                {g.when !== 'any' && (
+                  <div className="row" style={{ alignItems: 'flex-end' }}>
+                    <label className="stack small" style={{ gap: 4, flex: 3, minWidth: 220 }}>YouTube link (a video or a live stream) or video link
+                      <input value={add.url} placeholder="https://www.youtube.com/watch?v=…" onChange={(e) => setAdd({ url: e.target.value })} />
+                    </label>
+                    <label className="stack small" style={{ gap: 4, flex: 2, minWidth: 140 }}>Name
+                      <input value={add.title} maxLength={60} placeholder="Santa cam" onChange={(e) => setAdd({ title: e.target.value })} />
+                    </label>
+                    <label className="stack small" style={{ gap: 4, flex: 1, minWidth: 130 }}>City (optional)
+                      <input value={add.city} maxLength={60} placeholder="New York" onChange={(e) => setAdd({ city: e.target.value })} />
+                    </label>
+                    <button type="button" onClick={() => addClip(g.when)}>Add clip</button>
                   </div>
-                );
-              })}
-            </div>
-          )}
-          <div className="row" style={{ alignItems: 'flex-end' }}>
-            <label className="stack small" style={{ gap: 4, flex: 3, minWidth: 220 }}>YouTube link (a video or a live stream) or video link
-              <input value={adding.url} placeholder="https://www.youtube.com/watch?v=…" onChange={(e) => setAdding({ ...adding, url: e.target.value })} />
-            </label>
-            <label className="stack small" style={{ gap: 4, flex: 2, minWidth: 140 }}>Name
-              <input value={adding.title} maxLength={60} placeholder="Santa cam" onChange={(e) => setAdding({ ...adding, title: e.target.value })} />
-            </label>
-            <label className="stack small" style={{ gap: 4, flex: 1, minWidth: 130 }}>City (optional)
-              <input value={adding.city} maxLength={60} placeholder="New York" onChange={(e) => setAdding({ ...adding, city: e.target.value })} />
-            </label>
-            <button type="button" onClick={add}>Add clip</button>
-          </div>
+                )}
+              </div>
+            );
+          })}
           <p className="small muted" style={{ margin: 0 }}>
             A clip with a city plays when Santa lands in a place with that name ("New York" plays at New York City, New York); the rest take turns
             at the breaks, a different stretch each time. Videos are fetched once and kept on your server; a live stream is tuned in to at each
             break.{!data.tools.ytdlp && ' This server has no yt-dlp, so only direct links to video files work (the Docker image has it).'} You can
-            also drop video files in <code>{data.folder}</code> and they join the breaks.
+            also drop video files in <code>{data.folder}</code> and they join the breaks, before and on Christmas Eve.
           </p>
         </>
       )}

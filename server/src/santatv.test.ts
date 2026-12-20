@@ -19,7 +19,7 @@ test('santa tv: off by default, parents set it up, the M3U and guide work only w
     on: true, clipSec: 99, every: 5, radioUrl: 'javascript:alert(1)', token: 'mine-now-please-ok-yes',
     clips: [
       { url: 'https://www.youtube.com/watch?v=MpjBWBOlOA4', title: 'First Person Santa' },
-      { url: 'https://www.youtube.com/watch?v=ynTNsdtmrdM&list=RDynTNsdtmrdM', title: 'New York', city: 'New York', start: '30' },
+      { url: 'https://www.youtube.com/watch?v=ynTNsdtmrdM&list=RDynTNsdtmrdM', title: 'New York', city: 'New York', start: '30', when: 'night' },
       { url: 'file:///etc/passwd', title: 'nope' },
     ],
   })).body.settings;
@@ -29,7 +29,7 @@ test('santa tv: off by default, parents set it up, the M3U and guide work only w
   assert.equal(saved.radioUrl, '', 'only web addresses for the radio');
   assert.equal(saved.token, first.settings.token, "the link can't be set by hand");
   assert.equal(saved.clips.length, 2, 'only web links for clips');
-  assert.deepEqual([saved.clips[1].city, saved.clips[1].start], ['New York', 30]);
+  assert.deepEqual([saved.clips[1].city, saved.clips[1].start, saved.clips[1].when, saved.clips[0].when], ['New York', 30, 'night', 'any']);
   // A partial save keeps the rest.
   assert.equal((await call(mom, 'PUT', `${base}/santa-tv`, { radioUrl: 'http://subwave.local:8000/stream.mp3' })).body.settings.clips.length, 2);
 

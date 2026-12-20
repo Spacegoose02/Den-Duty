@@ -815,10 +815,11 @@ function HomeMapCard() {
   );
 }
 
-type TabId = 'home' | 'points' | 'family' | 'calendars' | 'apps' | 'account' | 'server';
+type TabId = 'home' | 'points' | 'holiday' | 'family' | 'calendars' | 'apps' | 'account' | 'server';
 const TABS: { id: TabId; label: string; about: string; adminOnly?: boolean }[] = [
   { id: 'home', label: '🏠 Home', about: 'Name, points, language, theme and the week.' },
-  { id: 'points', label: '⭐ Points and fun', about: 'How points work, chore trades, screen time and holiday mode.' },
+  { id: 'points', label: '⭐ Points and fun', about: 'How points work, chore trades and screen time.' },
+  { id: 'holiday', label: '🎄 Holiday', about: 'Holiday mode (countdown, elf of the day, nice list, sleigh tracker, North Pole cams) and Santa TV.' },
   { id: 'family', label: '👪 Family and tablets', about: 'Other parents and caregivers, the family tablet, the family wall, its screensaver and drawing board, and the photo frame.' },
   { id: 'calendars', label: '📅 Calendars', about: 'Chores in Google Calendar, other calendars on the week, and two-way sync.' },
   { id: 'apps', label: '🧩 Apps and AI', about: 'AI ideas, the other family apps Den Duty can talk to, and the home map. Tap one to set it up.' },
@@ -832,7 +833,7 @@ const TABS: { id: TabId; label: string; about: string; adminOnly?: boolean }[] =
  */
 const CARD_TAB: Record<string, TabId> = {
   basics: 'home', 'points-name': 'home', language: 'home', week: 'home', theme: 'home', 'read-aloud': 'home', danger: 'home',
-  rules: 'points', negative: 'points', surprise: 'points', helpdesk: 'points', trades: 'points', 'screen-time': 'points', holiday: 'points',
+  rules: 'points', negative: 'points', surprise: 'points', helpdesk: 'points', trades: 'points', 'screen-time': 'points', holiday: 'holiday', 'santa-tv': 'holiday',
   parents: 'family', 'two-homes': 'family', tablets: 'family', 'family-wall': 'family', 'photo-frame': 'family',
   calendars: 'calendars', 'calendar-sync': 'calendars',
   ai: 'apps', lootden: 'apps', bookbandit: 'apps', ninja: 'apps', wishes: 'apps', sports: 'apps', weather: 'apps', 'home-map': 'apps', api: 'apps',
@@ -856,6 +857,7 @@ const FINDABLE: { label: string; words: string; card: string }[] = [
   { label: 'Chore trades', words: 'swap trading', card: 'trades' },
   { label: 'Screen-time bank', words: 'minutes tv games', card: 'screen-time' },
   { label: 'Holiday mode', words: 'christmas santa elf nice list sleigh snow', card: 'holiday' },
+  { label: 'Santa TV', words: 'christmas santa tv channel m3u iptv bingebandit plex jellyfin radio subwave clips youtube', card: 'santa-tv' },
   { label: 'Invite another parent', words: 'join code partner remove leave', card: 'parents' },
   { label: 'Caregivers', words: 'grandparents sitter babysitter nanny', card: 'parents' },
   { label: 'Two homes', words: 'divorce custody away other home', card: 'two-homes' },
@@ -975,6 +977,10 @@ export function Settings() {
           <PointsRulesCard />
           <TradeModeCard />
           <ScreenTimeCard />
+        </>
+      )}
+      {tab.id === 'holiday' && (
+        <>
           <HolidaySettingsCard />
           <SantaTvCard />
         </>
