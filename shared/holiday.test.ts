@@ -105,31 +105,39 @@ test('the sleigh flies east to west and reaches home at the ETA', () => {
   assert.ok(!routePath(r.stops.map((s) => [s.lat, s.lon])).includes('NaN'));
 });
 
-test('the sleigh visits every stop and reaches Salem, VA at midnight on Christmas Eve', () => {
+test('the sleigh visits every place and reaches Salem, VA at 2 AM on Christmas morning', () => {
   const salem = { name: 'Salem, VA', lat: 37.29, lon: -80.05 };
-  const r = sleighRoute({ day: '12-25', eta: '23:59', place: salem }, 'America/New_York', '2026-12-20');
+  const r = sleighRoute({ day: '12-25', eta: '02:00', place: salem }, 'America/New_York', '2026-12-20');
   const at = (t: number) => new Date(Date.parse(`${r.night}T00:00:00Z`) + t * 60e3);
   const home = r.stops.find((s) => s.home)!;
-  assert.equal(at(home.t).toISOString(), '2026-12-25T04:59:00.000Z');
-  // The whole route survives the reindeer speed check: nothing is quietly dropped.
+  assert.equal(at(home.t).toISOString(), '2026-12-25T07:00:00.000Z');
+  // Every place is on the route (named with its state or country), in time order.
   const names = r.stops.filter((s) => !s.northPole && !s.home).map((s) => s.name);
   assert.equal(names.length, SLEIGH_STOPS.length);
-  for (const n of ['Sydney', 'Tokyo', 'London', 'Rio de Janeiro', 'New York', 'Atlanta', 'Los Angeles', 'Hawaii']) assert.ok(names.includes(n), n);
-  // Every place is reached close to its own local midnight.
-  for (const [name, , , off] of SLEIGH_STOPS) {
-    const s = r.stops.find((x) => x.name === name)!;
+  for (const n of ['Lynchburg, Virginia', 'Atlanta, Georgia', 'Bethlehem, Palestine', 'Sydney, Australia', 'Honolulu, Hawaii', 'Singapore']) assert.ok(names.includes(n), n);
+  for (let i = 1; i < r.stops.length; i++) assert.ok(r.stops[i].t > r.stops[i - 1].t, `${r.stops[i - 1].name} before ${r.stops[i].name}`);
+  // Each one is reached within about half an hour of 2 AM local time.
+  for (const [city, region, , , off] of SLEIGH_STOPS) {
+    const s = r.stops.find((x) => x.name === (city === region ? city : `${city}, ${region}`))!;
     const local = (((s.t + off * 60) % 1440) + 1440) % 1440;
-    assert.ok(local >= 22 * 60 + 30 || local <= 60, `${name} at ${Math.floor(local / 60)}:${local % 60}`);
+    assert.ok(Math.abs(local - 120) <= 31, `${city} at ${Math.floor(local / 60)}:${Math.round(local % 60)}`);
   }
-  // He lands at each stop and stays a few minutes before flying on.
-  const i = r.stops.findIndex((s) => s.name === 'New York');
-  const p = sleighAt(r, r.stops[i].t + 1);
+  // He lands at each stop and stays a moment before flying on.
+  const i = r.stops.findIndex((s) => s.name === 'Atlanta, Georgia');
+  const p = sleighAt(r, r.stops[i].t + 0.1);
   assert.equal(p.landed, true);
   assert.equal(p.i, i);
   assert.equal(p.lat, r.stops[i].lat);
-  const h = sleighAt(r, home.t + 1);
+  const h = sleighAt(r, home.t + 0.5);
   assert.ok(h.landed && h.toHome < 0 && Math.abs(h.lon - salem.lon) < 0.01);
-  assert.equal(sleighAt(r, r.stops[i].t + SLEIGH_DWELL + 1).landed, false);
+  assert.equal(sleighAt(r, home.t + SLEIGH_DWELL + 0.1).landed, false);
+});
+
+test('the default lands at 2 AM and places right by home are left out', () => {
+  assert.equal(HOLIDAY_DEFAULTS.eta, '02:00');
+  const r = sleighRoute({ day: '12-25', eta: '02:00', place: { name: 'Our house', lat: 37.4, lon: -79.1 } }, 'America/New_York', '2026-12-20');
+  assert.equal(r.stops.filter((s) => s.name.startsWith('Lynchburg')).length, 0);
+  assert.equal(r.stops.filter((s) => s.home).length, 1);
 });
 
 test('cams pick a scene by the time of day', () => {
