@@ -58,3 +58,17 @@ test('santa tv: off by default, parents set it up, the M3U and guide work only w
   await call(mom, 'PUT', `${base}/santa-tv`, { on: false });
   assert.equal((await call({}, 'GET', reset.links.m3u)).status, 404);
 });
+
+test('Santa TV: ffmpeg errors name the real reason, not the generic last line', async () => {
+  const { ffmpegError } = await import('./santatv/channel.ts');
+  const stderr = [
+    '[tcp @ 0x55d1c2a0] Connection to tcp://127.0.0.1:1 failed: Connection refused',
+    '[in#0 @ 0x55d1c100] Error opening input: Connection refused',
+    'Error opening input file http://127.0.0.1:1/stream.mp3.',
+    'Error opening input files: Connection refused',
+  ].join('\n');
+  const msg = ffmpegError(stderr) ?? '';
+  assert.match(msg, /Connection refused/);
+  assert.doesNotMatch(msg, /0x55d1/);
+  assert.doesNotMatch(msg, /Error opening input files/);
+});

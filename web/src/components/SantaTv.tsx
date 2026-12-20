@@ -119,13 +119,20 @@ export function SantaTvCard() {
 
           <h3 style={{ margin: '6px 0 0' }}>📻 Sound</h3>
           <label className="stack small" style={{ gap: 4 }}>Radio station link
-            <input value={s.radioUrl} placeholder="http://subwave.local:8000/stream.mp3" onChange={(e) => set({ radioUrl: e.target.value })} />
+            <input value={s.radioUrl} placeholder="http://192.168.1.10:7702/stream.mp3" onChange={(e) => set({ radioUrl: e.target.value })} />
           </label>
           <p className="small muted" style={{ margin: 0 }}>
             Any internet radio stream (MP3 or AAC). For a SUB/WAVE station it's the station's address with <code>/stream.mp3</code> on the end. Clips
             play without their own sound. Empty: no sound.
           </p>
-          {data.channel.radioError && <p className="small" style={{ margin: 0 }}>⚠️ The radio stopped: {data.channel.radioError}. Santa TV carries on quietly and tries again every two minutes.</p>}
+          {data.channel.radioError && (
+            <p className="small" style={{ margin: 0 }}>
+              ⚠️ The radio can't be played: {data.channel.radioError}. Santa TV carries on without sound and tries again every 30 seconds. For
+              SUB/WAVE use <code>http://&lt;server&gt;:7702/stream.mp3</code>; if the station is private, put the listener login in the link
+              (<code>http://name:password@&lt;server&gt;:7702/stream.mp3</code>).
+            </p>
+          )}
+          {data.channel.error && <p className="small" style={{ margin: 0 }}>⚠️ The video encoder stopped: {data.channel.error}. It restarts by itself.</p>}
 
           <h3 style={{ margin: '6px 0 0' }}>🌦️ Weather breaks from Weather Scout</h3>
           {data.weatherLinked ? (

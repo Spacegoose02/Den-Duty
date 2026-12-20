@@ -82,9 +82,11 @@ VLC or any app that takes an M3U playlist. Set it up in **Settings → 🎄 Holi
   weather break. The crawl also gets the weather at home ("Weather Scout in Salem, VA: 28°F and light snow. Perfect
   sleigh weather!"). Santa TV uses the same app key as the weather card; Weather Scout needs its channel on (it is by
   default) and counts this as one of its streams (`CHANNEL_MAX_STREAMS`).
-- **Sound**: a radio stream plays the whole time and clips are silent. For a SUB/WAVE station it's the station's
-  address with `/stream.mp3` on the end; any MP3 or AAC internet radio works. If the radio drops, the channel carries on
-  quietly and tries it again every two minutes.
+- **Sound**: a radio stream plays the whole time and clips are silent. For a SUB/WAVE station use its Icecast port,
+  `http://<server>:7702/stream.mp3` (or the station's public address with `/stream.mp3` on the end). If the station is
+  private, put the listener login in the link: `http://name:password@<server>:7702/stream.mp3`. Any MP3 or AAC internet
+  radio works. The radio is played separately from the picture, so if it drops the channel carries on without sound,
+  shows the reason in settings and tries the radio again every 30 seconds.
 
 ### Adding it to BingeBandit
 
