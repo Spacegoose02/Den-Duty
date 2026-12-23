@@ -5,7 +5,7 @@ import { RaccoonAvatar } from '../components/Raccoon.tsx';
 
 interface Param { name: string; in: 'path' | 'query'; required: boolean; description: string }
 interface Op {
-  tags: string[]; summary: string; 'x-scope': 'read' | 'control'; parameters: Param[];
+  operationId: string; tags: string[]; summary: string; 'x-scope': 'read' | 'control'; parameters: Param[];
   requestBody?: { content: { 'application/json': { schema: { required: string[]; properties: Record<string, { description: string }> } } } };
 }
 interface Spec { info: { description: string }; servers: { url: string }[]; paths: Record<string, Record<string, Op>> }
@@ -29,6 +29,7 @@ function Endpoint({ method, path, op, server }: { method: string; path: string; 
         <span style={{ color: METHOD_COLOR[method], fontWeight: 800, minWidth: 56 }}>{method.toUpperCase()}</span>
         <code style={{ wordBreak: 'break-all' }}>{path}</code>
         <span className={`pill${op['x-scope'] === 'control' ? ' warn' : ''}`}>{op['x-scope']}</span>
+        <span className="small muted">{op.operationId}</span>
       </button>
       <span className="small">{op.summary}</span>
       {open && (
@@ -76,7 +77,18 @@ export function ApiDocs() {
         <p className="small muted" style={{ margin: 0 }}>
           Base address: <code>{server}</code>. Answers are JSON; errors are <code>{'{ "error": "…" }'}</code> with a 4xx status.
           Anything a token does is credited to it by name in the points history. Doctors, Helpdesk and AI features are not part of the API.
+          <code> GET /me</code> tells a token its home id. Send an <code>Idempotency-Key</code> header on a change to make a retry safe: the same key
+          gets the first answer back for a day instead of doing it twice.
         </p>
+      </section>
+      <section className="card stack">
+        <h2 style={{ margin: 0 }}>AI assistants (MCP)</h2>
+        <p style={{ margin: 0 }}>
+          Every endpoint here is also a tool for AI assistants that speak MCP (Claude Code, Claude Desktop and any MCP client that can send a token), at
+          <code> {server}/mcp</code> with the same token. The tool names are the grey names next to each endpoint. A read token gets only the tools that look.
+        </p>
+        <pre style={{ overflowX: 'auto', margin: 0, padding: 12, background: 'var(--surface-2)', borderRadius: 8, fontSize: '0.85rem' }}>{`claude mcp add --transport http den-duty ${server}/mcp \
+  --header "Authorization: Bearer $DEN_DUTY_TOKEN"`}</pre>
       </section>
       {tags.map((t) => (
         <section key={t} className="stack">

@@ -114,6 +114,7 @@ Click any picture for the full size.
 - **My teams** (Settings → Sports tracker): each kid's favorite teams from your [sports tracker](https://github.com/Spacegoose02/sports-tracker), as big team-colored cards on their board: the live score with a pulsing LIVE dot (and confetti when their team scores), a countdown to the next game ("2 more sleeps" on the picture board), the TV channel and the last result. The family wall shows a line per team. Give each kid a tracker account, follow their teams there and paste the private key from its Account page (Connect other apps) into their row; the key stays on your server, and if the tracker is down the board shows the last scores for a few hours, then a friendly "can't get the scores" note.
 - **Home map** (🗺️ Home map, with Settings → Apps → Home map): your house drawn floor by floor, tied to **Home Assistant**. Snap a photo of a floor plan or a sketch on paper and Claude traces it into rooms (or start from a simple plan and drag corners), add furniture, and pick each room's lights and motion sensors. Lit rooms glow, a tap switches a room's lights, and **footprints walk through rooms** where a motion sensor sees someone. Three looks: an **inked** plan on old paper, a neon **arcade** screen, or a green **fallout-shelter** terminal. It can go on the family wall as a House tile (kids may switch lights there if you allow it). The Home Assistant token stays on your server, and screens only ever see on / off.
 - **Today's weather** (Settings → Weather Scout): link your [Weather Scout](https://github.com/Spacegoose02/weather-scout) server and every kid's board gets a weather card: the temperature in kid words, what to bring (rain jacket, mittens, sunscreen…), **Rocky the raccoon dressed for today** (raincoat, mittens, sunglasses…), a green / yellow / red **recess light**, and National Weather Service alerts worded for kids. The family wall shows it for the whole family. Make an app key in Weather Scout (Family & settings → Connected apps) and paste it with Weather Scout's address; the key stays on your server, and if Weather Scout is down the last weather shows for a few hours.
+- **AI assistants (MCP)**: Den Duty is an MCP server at `/api/v1/mcp`, so Claude Code, Claude Desktop or any MCP client that can send a token can use it with a home API token: "what's left for Ava today?", "approve everything that's waiting", "add milk to the grocery list", "remind me to book the dentist every 6 months". A read token only gets the tools that look. See [docs/ai-assistants.md](docs/ai-assistants.md).
 - **Home Assistant**: per-kid sensors (points, chores left, waiting for approval, streak, level, time-outs), actions to mark chores done, approve them and give or take points, and events by webhook. See [docs/home-assistant.md](docs/home-assistant.md).
 - **Family calendar events and two-way sync**: add family events (practice, birthday parties, school nights) for everyone or one kid, or **📸 snap a flyer** and AI reads the dates into events you check before saving. Link **Google**, **Outlook** or **iCloud / any CalDAV** calendar: events you add here go out to it, and its events come in as read-only lines on the calendar, the wall and the ICS feed. See [docs/calendar-sync.md](docs/calendar-sync.md).
 - **Shared family lists** (🛒 Lists): groceries, packing and to-dos with tick-offs, on the parent app, kid boards (for lists kids may add to), the family wall and by voice or Home Assistant.
@@ -242,9 +243,14 @@ Tokens can read but never change anything.
 
 ## API
 
-Den Duty has a public API at `/api/v1` for your own apps, dashboards and scripts: kids, chores and their daily status, the review queue, approving and rejecting, points and goals, Parent Duty, the weekly archive and events. Make a token in **Settings → Home Assistant, automations and the API** and send it as `Authorization: Bearer dnk_…`. Read tokens can call the GET endpoints; control tokens can call all of them, and whatever they do is credited to the token by name. Doctors, Helpdesk and AI stay out of the API.
+Den Duty has a public API at `/api/v1` for your own apps, dashboards, scripts and AI assistants: kids, chores and their daily status, routines, the review queue, approving and rejecting, points and goals, the rewards shop, family goals, allowance jars, time-outs, parents' reminders, shared lists, the family calendar, Parent Duty, the weekly archive and events. Make a token in **Settings → Home Assistant, automations and the API** and send it as `Authorization: Bearer dnk_…`. Read tokens can call the GET endpoints; control tokens can call all of them, and whatever they do is credited to the token by name. Doctors, Helpdesk and AI stay out of the API.
 
-The reference is at `/api-docs` on your server (the OpenAPI file is `/api/v1/openapi.json`).
+- `GET /api/v1/me` tells a token its home id, so nothing needs pasting.
+- Send an `Idempotency-Key` header with a change to make a retry safe: the same key gets the first answer back for a day instead of paying points twice.
+- `GET /homes/{id}/events?after={last id}` walks forward through the activity log; `X-More-Events: true` means poll again.
+- The same endpoints are MCP tools at `/api/v1/mcp` ([AI assistants](docs/ai-assistants.md)).
+
+The reference is at `/api-docs` on your server (the OpenAPI file is `/api/v1/openapi.json`, with an `operationId` and typed fields for every endpoint).
 
 <a href="docs/screenshots/parents/api-docs.png"><img src="docs/screenshots/parents/api-docs.png" width="420" alt="The API reference page"></a>
 
@@ -282,6 +288,7 @@ npm run typecheck
 
 - [Holiday mode](docs/holiday.md), with nice and naughty points
 - [Home Assistant](docs/home-assistant.md) and [voice](docs/voice.md)
+- [AI assistants (MCP)](docs/ai-assistants.md)
 - [Calendar sync](docs/calendar-sync.md)
 - [Screen-time bank](docs/screen-time.md)
 - [Read-aloud voices](docs/read-aloud.md)

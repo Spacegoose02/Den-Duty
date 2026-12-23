@@ -10,7 +10,7 @@ import {
   approveInstance, balance, goalsFor, homeInfo, homeToday, kidWeek, penalize, reviewQueue, submitInstance, todayList, writeLedger,
 } from '../chores.ts';
 import { levelOf, streaks } from '../progress.ts';
-import { eventView } from '../events.ts';
+import { eventPage } from '../events.ts';
 import { listKids } from './homes.ts';
 import { homeTimeouts } from './timeouts.ts';
 import { waitingRequests } from './helpdesk.ts';
@@ -116,11 +116,13 @@ export function haRoutes(app: FastifyInstance, db: DatabaseSync): void {
     }));
   });
 
-  // Polling alternative to the webhook: ?after=<last id you saw>.
-  app.get('/api/homes/:homeId/ha/events', async (req) => {
+  // Polling alternative to the webhook: ?after=<last id you saw>. X-More-Events: true means poll again right away.
+  app.get('/api/homes/:homeId/ha/events', async (req, reply) => {
     const ctx = homeCtx(db, req);
     const after = Number((req.query as { after?: string }).after) || 0;
-    return (db.prepare('SELECT * FROM events WHERE home_id = ? AND id > ? ORDER BY id DESC LIMIT 50').all(ctx.homeId, after) as Row[]).map((r) => eventView(db, r));
+    const page = eventPage(db, ctx.homeId, after, 50);
+    if (page.more) reply.header('x-more-events', 'true');
+    return page.events;
   });
 
   // "Mark done" as if the kid tapped it (it then waits for a parent), e.g. from an NFC tag on the dishwasher.

@@ -16,10 +16,20 @@ const UNITS = ['day', 'week', 'month', 'year'] as const;
 type Unit = (typeof UNITS)[number];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export function nextDate(from: string, every: number, unit: Unit): string {
+/**
+ * The next date after `from` of a reminder repeating every `every` units. Months and years count from `anchor` (the
+ * series' first date), so a reminder on the 31st comes back on the 31st where the month has one (Jan 31, Feb 28,
+ * Mar 31…) instead of sliding to the 28th for good after February.
+ */
+export function nextDate(from: string, every: number, unit: Unit, anchor: string = from): string {
   if (unit === 'day') return addDays(from, every);
   if (unit === 'week') return addDays(from, 7 * every);
-  return addMonths(from, unit === 'month' ? every : 12 * every);
+  const step = unit === 'month' ? every : 12 * every;
+  const start = anchor <= from ? anchor : from;
+  for (let k = 1; ; k++) {
+    const d = addMonths(start, step * k);
+    if (d > from) return d;
+  }
 }
 
 export function reminderView(r: Row, today: string, now: string) {
@@ -114,8 +124,9 @@ export function reminderRoutes(app: FastifyInstance, db: DatabaseSync): void {
   const complete = (ctx: HomeCtx, r: Row) => {
     const { today } = clock(db, ctx.homeId);
     if (r.repeat_unit && r.due_date) {
-      let next = nextDate(r.due_date as string, r.repeat_every as number, r.repeat_unit as Unit);
-      while (next <= today) next = nextDate(next, r.repeat_every as number, r.repeat_unit as Unit);
+      const anchor = (r.repeat_anchor as string | null) ?? r.due_date as string;
+      let next = nextDate(r.due_date as string, r.repeat_every as number, r.repeat_unit as Unit, anchor);
+      while (next <= today) next = nextDate(next, r.repeat_every as number, r.repeat_unit as Unit, anchor);
       db.prepare("UPDATE reminders SET due_date = ?, last_done_at = datetime('now'), times_done = times_done + 1, notified_for = NULL WHERE id = ?").run(next, r.id as string);
     } else {
       db.prepare("UPDATE reminders SET done_at = datetime('now'), last_done_at = datetime('now'), times_done = times_done + 1 WHERE id = ?").run(r.id as string);
@@ -129,8 +140,8 @@ export function reminderRoutes(app: FastifyInstance, db: DatabaseSync): void {
     const ctx = homeCtx(db, req, 'parent');
     const f = fields(db, ctx, (req.body ?? {}) as Row);
     const id = newId();
-    db.prepare(`INSERT INTO reminders (id, home_id, title, notes, kid_id, due_date, due_time, repeat_every, repeat_unit, appt_kind, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, ctx.homeId, f.title, f.notes, f.kidId, f.dueDate, f.dueTime, f.every, f.unit, f.apptKind, ctx.user?.id ?? null);
+    db.prepare(`INSERT INTO reminders (id, home_id, title, notes, kid_id, due_date, due_time, repeat_every, repeat_unit, repeat_anchor, appt_kind, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, ctx.homeId, f.title, f.notes, f.kidId, f.dueDate, f.dueTime, f.every, f.unit, f.unit ? f.dueDate : null, f.apptKind, ctx.user?.id ?? null);
     return view(ctx, id);
   });
 
@@ -138,9 +149,12 @@ export function reminderRoutes(app: FastifyInstance, db: DatabaseSync): void {
     const ctx = homeCtx(db, req, 'parent');
     const cur = one(ctx, (req.params as { id: string }).id);
     const f = fields(db, ctx, (req.body ?? {}) as Row, cur);
-    db.prepare(`UPDATE reminders SET title = ?, notes = ?, kid_id = ?, due_date = ?, due_time = ?, repeat_every = ?, repeat_unit = ?, appt_kind = ?,
+    // A new date or a new repeat starts the series again from the due date.
+    const restart = f.dueDate !== cur.due_date || f.every !== cur.repeat_every || f.unit !== cur.repeat_unit;
+    const anchor = !f.unit ? null : restart ? f.dueDate : (cur.repeat_anchor as string | null) ?? f.dueDate;
+    db.prepare(`UPDATE reminders SET title = ?, notes = ?, kid_id = ?, due_date = ?, due_time = ?, repeat_every = ?, repeat_unit = ?, repeat_anchor = ?, appt_kind = ?,
       notified_for = CASE WHEN due_date IS ? THEN notified_for ELSE NULL END WHERE id = ?`)
-      .run(f.title, f.notes, f.kidId, f.dueDate, f.dueTime, f.every, f.unit, f.apptKind, f.dueDate, cur.id as string);
+      .run(f.title, f.notes, f.kidId, f.dueDate, f.dueTime, f.every, f.unit, anchor, f.apptKind, f.dueDate, cur.id as string);
     return view(ctx, cur.id as string);
   });
 

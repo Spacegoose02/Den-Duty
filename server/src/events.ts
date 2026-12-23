@@ -43,3 +43,17 @@ export function eventView(db: DatabaseSync, r: Row) {
     ...JSON.parse(r.data as string), at: `${(r.created_at as string).replace(' ', 'T')}Z`,
   };
 }
+
+/**
+ * One page of the event log for polling with ?after=<the last id you saw>. Without `after` it's the newest events.
+ * With it, it's the oldest events after that id, so a poller that keeps the highest id it has seen walks forward
+ * through a burst (an "Approve all", or a night offline) instead of jumping over it. Either way the page is newest
+ * first, as it always was. `more` says there are newer events than this page holds: poll again straight away.
+ */
+export function eventPage(db: DatabaseSync, homeId: string, after: number, limit: number) {
+  const rows = after > 0
+    ? (db.prepare('SELECT * FROM events WHERE home_id = ? AND id > ? ORDER BY id ASC LIMIT ?').all(homeId, after, limit + 1) as Row[])
+    : (db.prepare('SELECT * FROM events WHERE home_id = ? ORDER BY id DESC LIMIT ?').all(homeId, limit) as Row[]).reverse();
+  const more = rows.length > limit;
+  return { events: rows.slice(0, limit).reverse().map((r) => eventView(db, r)), more };
+}

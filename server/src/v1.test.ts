@@ -61,7 +61,7 @@ test("private parts of the app aren't on the public API", async () => {
   const { call, mom, base, ava } = await family();
   const v1 = base.replace('/api/', '/api/v1/');
   const h = { authorization: `Bearer ${(await call(mom, 'POST', `${base}/tokens`, { name: 'x', scope: 'control' })).body.token}` };
-  for (const path of [`/kids/${ava.id}/therapy`, `/kids/${ava.id}/helpdesk`, '/tokens', '/summary', '/agenda', `/kids/${ava.id}/stats`, '/reminders', '/ai']) {
+  for (const path of [`/kids/${ava.id}/therapy`, `/kids/${ava.id}/helpdesk`, '/tokens', '/summary', '/agenda', `/kids/${ava.id}/stats`, '/ai']) {
     assert.equal((await call({}, 'GET', `${v1}${path}`, undefined, h)).status, 404, path);
   }
   // A control token still can't use the app's own (non-v1) routes.

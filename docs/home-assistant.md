@@ -162,7 +162,7 @@ automation:
 
 The webhook URL is `http://homeassistant.local:8123/api/webhook/den-duty`. Every event carries `event`, `kid`, `kid_id`, `at`, plus details such as `chore`, `points`, `balance`, `goal`, `reward` and `by`.
 
-**Polling.** `GET /api/homes/{id}/ha/events?after={last id}` returns the newest 50 events, if you'd rather poll.
+**Polling.** `GET /api/homes/{id}/ha/events?after={last id}` returns up to 50 events after the last one you saw (newest first), if you'd rather poll. Keep the highest id you've seen and send it next time. When more than 50 came in since then, the answer has an `X-More-Events: true` header: poll again straight away to get the rest. Without `after`, it's the newest 50.
 
 ## API reference
 
