@@ -60,24 +60,28 @@ Grown-ups can nudge the nice meter by hand, on top of what the ledger already sa
 The sleigh tracker as a live TV channel, for [BingeBandit](https://github.com/Spacegoose02/BingeBandit), Plex, Jellyfin,
 VLC or any app that takes an M3U playlist. Set it up in **Settings → 🎄 Holiday → 📺 Santa TV**.
 
-- **What's on**: a map that follows Santa city by city ("Dropping off presents in Paris, France"), the time until he
-  reaches your place, presents and stops so far, and a crawl of elf news and the places he just visited. Before the big
-  night: the countdown to takeoff and the workshop bars (presents wrapped, wish lists read… and the nice list checked
-  twice), and (unless you turn it off) **practice flights** at the real
+- **What's on**: laid out like a North Pole live-cam broadcast. A big **camera window** follows Santa city by city on
+  a close-up map (with a LIVE tag, the North Pole's weather, and his altitude and speed), and plays the clips. Beside
+  it, the **Santa radar** (the whole world, with the path flown and Santa's blip) and **Where is Santa now** (where he
+  is, the next stop, the sleigh's status and the last stop). Along the bottom: a **countdown** (to takeoff, then to
+  your place) in days, hours, minutes and seconds, **cookies** (baked for Santa, then eaten), **presents** (loaded on
+  the sleigh, then delivered, with a bar), and the crawl of elf news and the places he just visited. Before the big
+  night the sleigh waits at the North Pole while the workshop jobs (presents wrapped, wish lists read… and the nice
+  list checked twice) take turns as its status, and (unless you turn it off) **practice flights** at the real
   night's pace, marked "Practice flight" on screen. Every five minutes it drops in on a different stop along the
   route (in flying order, home always among them, a different set each hour), with five minutes of countdown on
   the hour. Afterwards: "See you next year".
 - **Elf News**: add your own lines to the crawl (up to 20, shown with the elves' news) and pick how fast it moves:
   slow, normal or fast. The crawl slides on every frame, so it glides rather than jumping.
-- **Clip breaks**: every so often (45 seconds of tracker by default) the channel cuts to a clip for 10 to 15 seconds
-  (12 by default), with a "Santa cam" strip saying where Santa is. Paste a **YouTube link** (a video, or a **live
+- **Clip breaks**: every so often (45 seconds of tracker by default) a clip plays in the camera window for 10 to 15
+  seconds (12 by default), as "CAM 07 · <its name>", while the radar and the counters carry on around it. Paste a **YouTube link** (a video, or a **live
   stream**) or a link to a video file, and give it a name. Each break shows the next stretch of a long video. A live
   stream is tuned in to at each break instead of saved.
 - **Before and on Christmas Eve**: the clips come in two lists. **Before Christmas Eve** clips play during the
   countdown and the practice flights; **On Christmas Eve** clips play only while Santa is really out. A clip can be
   moved to the other list, or set to play both times.
-- **City clips**: give a clip a city ("New York") and it plays when Santa lands in a place with that name, under a
-  "Now in New York" strip. It plays once per place each night (and on each practice drop-in there).
+- **City clips**: give a clip a city ("New York") and it plays when Santa lands in a place with that name, marked
+  "Now in New York". It plays once per place each night (and on each practice drop-in there).
 - **Drop-in clips**: video files put in `santa-tv/clips` in Den Duty's data folder (`/data/santa-tv/clips` in Docker)
   join the breaks too, named after the file.
 - **Weather breaks from Weather Scout**: when your [Weather Scout](https://github.com/Spacegoose02/weather-scout) server

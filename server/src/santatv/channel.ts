@@ -1,5 +1,5 @@
 // Santa TV's live stream for one home. While someone is watching, Den Duty draws the tracker 10 times a second,
-// breaks away to a clip every so often (or to a city's clip when Santa lands there), and pipes the pictures into
+// plays a clip in its camera window every so often (or a city's clip when Santa lands there), and pipes the pictures into
 // ffmpeg, which adds the radio and writes a rolling HLS playlist. Nobody watching for a minute: it stops.
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { Writable } from 'node:stream';
@@ -15,7 +15,7 @@ import { isLang, type Lang } from '../../../shared/languages.ts';
 import {
   CRAWL_SPEEDS, PRACTICE_STRETCH, WEATHER_THEMES, cityMatches, clipWindow, playsNow, sleighWeatherLine, stopLabel, weatherBreakDue, weatherStreamUrl, type SantaTvSettings,
 } from '../../../shared/santatv.ts';
-import { H, W, scene, type FrameInput } from './frames.ts';
+import { CAM, H, W, scene, type FrameInput } from './frames.ts';
 import { Picture, over } from './picture.ts';
 import type { ClipStore, Playable } from './clips.ts';
 
@@ -71,7 +71,7 @@ export class Channel {
   private cursors = new Map<string, number>();
   private fired = new Set<string>();
   private queued: Playable[] = [];
-  private clip: { p: Playable; dec: ChildProcessWithoutNullStreams; frames: Buffer[]; partial: Buffer[]; partialLen: number; started: number; first: number | null; done: boolean } | null = null;
+  private clip: { p: Playable; dec: ChildProcessWithoutNullStreams; frames: Buffer[]; partial: Buffer[]; partialLen: number; started: number; first: number | null; done: boolean; size: number } | null = null;
   /** Ask for one clip next, from the settings card's "Play now". */
   playNext: string | null = null;
 
@@ -278,10 +278,15 @@ export class Channel {
       if (pic) {
         c.first ??= nowMs;
         if (c.frames.length < 10) c.dec.stdout.resume();
-        const strip = await this.picture.stripLayer(f, sec, { title: c.p.title, city: c.p.city || undefined, weather: !!c.p.weather });
-        over(pic, strip.pixels);
         this.lastTracker = false;
-        return pic;
+        if (c.p.weather) {
+          // Weather Scout's channel fills the screen, with a little Santa TV tag on it.
+          const tag = await this.picture.weatherLayer(f, sec);
+          over(pic, tag.pixels);
+          return pic;
+        }
+        // A clip plays in the camera window, with the radar and the counters carrying on around it.
+        return this.picture.tracker(f, sec, this.written * CRAWL_SPEEDS[ctx.s.crawlSpeed].step, { title: c.p.title, city: c.p.city || undefined, pixels: pic });
       }
       // Still waiting for the clip's first picture: keep the tracker going.
       if (c.first != null) return this.last;
@@ -362,13 +367,16 @@ export class Channel {
     const len = p.weather?.sec ?? ctx.s.clipSec;
     const started = Date.now();
     const frames: Buffer[] = [];
-    const state = { p, dec: null as unknown as ChildProcessWithoutNullStreams, frames, partial: [] as Buffer[], partialLen: 0, started, first: null as number | null, done: false };
+    // Weather Scout's channel fills the screen; a clip fills the camera window.
+    const [fw, fh] = p.weather ? [W, H] : [CAM.w, CAM.h];
+    const size = fw * fh * 4;
+    const state = { p, dec: null as unknown as ChildProcessWithoutNullStreams, frames, partial: [] as Buffer[], partialLen: 0, started, first: null as number | null, done: false, size };
     this.clip = state;
     const go = (input: string[]) => {
       if (this.clip !== state) return;
       const dec = spawn('ffmpeg', [
         '-hide_banner', '-loglevel', 'error', ...input, '-t', String(len), '-an',
-        '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${FPS},format=rgba`,
+        '-vf', `scale=${fw}:${fh}:force_original_aspect_ratio=increase,crop=${fw}:${fh},fps=${FPS},format=rgba`,
         '-f', 'rawvideo', 'pipe:1',
       ], { stdio: ['ignore', 'pipe', 'pipe'] }) as unknown as ChildProcessWithoutNullStreams;
       state.dec = dec;
@@ -378,14 +386,14 @@ export class Channel {
       dec.stdout.on('data', (d: Buffer) => {
         state.partial.push(d);
         state.partialLen += d.length;
-        while (state.partialLen >= FRAME) {
+        while (state.partialLen >= size) {
           const all = Buffer.concat(state.partial);
-          state.frames.push(all.subarray(0, FRAME));
-          const rest = all.subarray(FRAME);
+          state.frames.push(all.subarray(0, size));
+          const rest = all.subarray(size);
           state.partial = rest.length ? [Buffer.from(rest)] : [];
           state.partialLen = rest.length;
         }
-        // Keep a second's worth ready and no more: a frame is 3.7 MB.
+        // Keep a second's worth ready and no more: a full-screen frame is 3.7 MB.
         if (state.frames.length > FPS) dec.stdout.pause();
       });
       dec.on('close', () => {
