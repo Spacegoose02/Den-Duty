@@ -30,6 +30,7 @@ import { aiRoutes } from './routes/ai.ts';
 import { adviceRoutes } from './routes/advice.ts';
 import { archiveRoutes } from './routes/archive.ts';
 import { installV1, v1Routes } from './routes/v1.ts';
+import { mcpRoutes } from './routes/mcp.ts';
 import { gamingRoutes } from './routes/gaming.ts';
 import { lootdenRoutes } from './routes/lootden.ts';
 import { sportsRoutes } from './routes/sports.ts';
@@ -78,7 +79,7 @@ export async function buildApp(db: DatabaseSync, opts: { logger?: boolean; serve
   app.get('/api/health', async () => ({ ok: true }));
 
   // Before the routes, so it can serve the public ones again under /api/v1.
-  installV1(app);
+  installV1(app, db);
   registerAuthRoutes(app, db);
   accountRoutes(app, db);
   homeRoutes(app, db);
@@ -104,6 +105,7 @@ export async function buildApp(db: DatabaseSync, opts: { logger?: boolean; serve
   adviceRoutes(app, db);
   archiveRoutes(app, db);
   v1Routes(app, db);
+  mcpRoutes(app, db);
   gamingRoutes(app, db);
   lootdenRoutes(app, db);
   sportsRoutes(app, db);

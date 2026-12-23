@@ -1495,6 +1495,24 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE homes ADD COLUMN santa_tv TEXT;
   `,
+  // Repeating reminders count months and years from the series' first date, so the 31st doesn't slide to the 28th.
+  // Existing ones start counting from their current date.
+  `
+  ALTER TABLE reminders ADD COLUMN repeat_anchor TEXT;
+  UPDATE reminders SET repeat_anchor = due_date WHERE repeat_unit IS NOT NULL;
+  `,
+  // Idempotency keys for /api/v1 writes: a retried request gets the first answer back instead of doing it twice.
+  `
+  CREATE TABLE api_idempotency (
+    home_id TEXT NOT NULL REFERENCES homes(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    request TEXT NOT NULL,
+    status INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (home_id, key)
+  );
+  `,
 ];
 
 export function openDb(dataDir: string): DatabaseSync {
