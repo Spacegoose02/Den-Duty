@@ -3,11 +3,11 @@
 // server keeps answering while the channel plays.
 import zlib from 'node:zlib';
 import { renderAsync } from '@resvg/resvg-js';
-import { H, W, backgroundSvg, camera, clipStripSvg, weatherStripSvg, crawlSvg, crawlText, fastSvg, fontOptions, mapSvg, scene, slowSvg, type FrameInput } from './frames.ts';
+import {
+  CAM, CRAWL_H, CRAWL_Y, H, RADAR, W, backgroundSvg, camera, weatherStripSvg, crawlSvg, crawlText, fastSvg, fontOptions, mapSvg, scene, slowSvg,
+  type CamClip, type FrameInput, type MapKind,
+} from './frames.ts';
 import type { SleighRoute } from '../../../shared/holiday.ts';
-
-const MAP_Y = 76;
-const MAP_H = 512;
 
 type Img = { width: number; height: number; pixels: Buffer };
 
@@ -33,9 +33,6 @@ export function over(dst: Buffer, src: Buffer, from = 0, to = src.length >> 2): 
   }
 }
 
-/** The crawl's top row and height. */
-const CRAWL_Y = 684, CRAWL_H = 36;
-
 const routeKey = (r: SleighRoute) => `${r.night}|${r.homeName}|${r.homeT}|${r.stops.length}`;
 
 export class Picture {
@@ -43,6 +40,7 @@ export class Picture {
   private maps = new Map<string, Promise<Img>>();
   private slow: { key: string; img: Promise<Img> } | null = null;
   private strip: { key: string; img: Promise<Img> } | null = null;
+  private clipFast: { key: string; img: Promise<Img> } | null = null;
   private crawl: { text: string; img: Promise<Img> } | null = null;
   /** The layers of the last tracker picture, so the crawl can slide on between full redraws. */
   private layers: { crawl: Img; slow: Img; fast: Img } | null = null;
@@ -52,12 +50,12 @@ export class Picture {
     return this.bg;
   }
 
-  private map(route: SleighRoute, follow: boolean): Promise<Img> {
-    const key = `${routeKey(route)}|${follow}`;
+  private map(route: SleighRoute, kind: MapKind): Promise<Img> {
+    const key = `${routeKey(route)}|${kind}`;
     let m = this.maps.get(key);
     if (!m) {
       if (this.maps.size > 4) this.maps.clear();
-      m = render(mapSvg(route, follow));
+      m = render(mapSvg(route, kind));
       this.maps.set(key, m);
     }
     return m;
@@ -65,36 +63,54 @@ export class Picture {
 
   /**
    * One tracker frame (RGBA, opaque). `sec` drives the animation; `crawlAt` (pixels, from the frame's number in the
-   * stream) places the crawl, so it moves the same distance every frame however late the frame was drawn.
+   * stream) places the crawl, so it moves the same distance every frame however late the frame was drawn. With a
+   * clip, its picture (CAM.w × CAM.h RGBA) fills the camera window instead of the map.
    */
-  async tracker(f: FrameInput, sec: number, crawlAt = Math.floor(sec * 120)): Promise<Buffer> {
+  async tracker(f: FrameInput, sec: number, crawlAt = Math.floor(sec * 120), clip?: CamClip & { pixels: Buffer }): Promise<Buffer> {
     const sc = scene(f);
-    const cam = camera(sc);
-    const slowKey = `${Math.floor(f.now.getTime() / 1000)}|${routeKey(f.route)}|${sc.tag}|${cam.follow}`;
-    if (this.slow?.key !== slowKey) this.slow = { key: slowKey, img: render(slowSvg(f, sec, sc, cam)) };
+    const cam = camera(f, sc);
+    const clipKey = clip ? `${clip.title}|${clip.city ?? ''}` : '';
+    const slowKey = `${Math.floor(f.now.getTime() / 1000)}|${routeKey(f.route)}|${sc.tag}|${cam.follow}|${clipKey}`;
+    if (this.slow?.key !== slowKey) this.slow = { key: slowKey, img: render(slowSvg(f, sec, sc, cam, clip)) };
     const text = crawlText(f, sc);
     if (this.crawl?.text !== text) this.crawl = { text, img: render(crawlSvg(text).svg) };
-    const [bg, map, slow, crawl, fast] = await Promise.all([
-      this.background(), this.map(f.route, cam.follow), this.slow.img, this.crawl.img, render(fastSvg(f, sec, sc, cam)),
+    // Under a clip only the radar's blip moves, so its layer is drawn a few times a second rather than every frame.
+    let fast: Promise<Img>;
+    if (clip) {
+      const key = `${Math.floor(sec * 5)}|${slowKey}`;
+      if (this.clipFast?.key !== key) this.clipFast = { key, img: render(fastSvg(f, sec, sc, cam, false)) };
+      fast = this.clipFast.img;
+    } else fast = render(fastSvg(f, sec, sc, cam));
+    const [bg, map, radar, slow, crawl, fastImg] = await Promise.all([
+      this.background(), clip ? null : this.map(f.route, 'cam'), this.map(f.route, 'radar'), this.slow.img, this.crawl.img, fast,
     ]);
     const out = Buffer.from(bg.pixels);
-    // The map, cropped to the camera (and wrapped around the date line in the close-up).
-    const row0 = cam.follow ? -cam.oy : -MAP_Y; // picture row for screen row 0
-    const col0 = cam.follow ? -cam.ox : 0;
-    for (let y = MAP_Y; y < MAP_Y + MAP_H; y++) {
-      const my = Math.max(0, Math.min(map.height - 1, y + row0));
-      let x = 0;
-      while (x < W) {
-        const mx = (((x + col0) % map.width) + map.width) % map.width;
-        const n = Math.min(W - x, map.width - mx);
-        map.pixels.copy(out, (y * W + x) * 4, (my * map.width + mx) * 4, (my * map.width + mx + n) * 4);
-        x += n;
+    // The radar's world map, as it is.
+    for (let y = 0; y < RADAR.h && y < radar.height; y++) {
+      radar.pixels.copy(out, ((RADAR.y + y) * W + RADAR.x) * 4, y * radar.width * 4, (y * radar.width + Math.min(RADAR.w, radar.width)) * 4);
+    }
+    if (clip) {
+      // The clip, in the camera window.
+      if (clip.pixels.length === CAM.w * CAM.h * 4) {
+        for (let y = 0; y < CAM.h; y++) clip.pixels.copy(out, ((CAM.y + y) * W + CAM.x) * 4, y * CAM.w * 4, (y + 1) * CAM.w * 4);
+      }
+    } else if (map) {
+      // The close-up map, cropped to the camera (and wrapped around the date line).
+      for (let y = CAM.y; y < CAM.y + CAM.h; y++) {
+        const my = Math.max(0, Math.min(map.height - 1, y - cam.oy));
+        let x = CAM.x;
+        while (x < CAM.x + CAM.w) {
+          const mx = (((x - cam.ox) % map.width) + map.width) % map.width;
+          const n = Math.min(CAM.x + CAM.w - x, map.width - mx);
+          map.pixels.copy(out, (y * W + x) * 4, (my * map.width + mx) * 4, (my * map.width + mx + n) * 4);
+          x += n;
+        }
       }
     }
     paintCrawl(out, crawl, crawlAt % crawl.width);
+    over(out, fastImg.pixels);
     over(out, slow.pixels);
-    over(out, fast.pixels);
-    this.layers = { crawl, slow, fast };
+    this.layers = { crawl, slow, fast: fastImg };
     return out;
   }
 
@@ -107,15 +123,15 @@ export class Picture {
     if (!l || last.length !== W * H * 4) return null;
     const out = Buffer.from(last);
     paintCrawl(out, l.crawl, crawlAt % l.crawl.width);
-    over(out, l.slow.pixels, CRAWL_Y * W, (CRAWL_Y + CRAWL_H) * W);
     over(out, l.fast.pixels, CRAWL_Y * W, (CRAWL_Y + CRAWL_H) * W);
+    over(out, l.slow.pixels, CRAWL_Y * W, (CRAWL_Y + CRAWL_H) * W);
     return out;
   }
 
-  /** The strip over a clip break, redrawn each second. */
-  stripLayer(f: FrameInput, sec: number, clip: { title: string; city?: string; weather?: boolean }): Promise<Img> {
-    const key = `${Math.floor(f.now.getTime() / 1000)}|${clip.title}|${clip.city ?? ''}|${!!clip.weather}`;
-    if (this.strip?.key !== key) this.strip = { key, img: render(clip.weather ? weatherStripSvg(f, sec) : clipStripSvg(f, sec, clip)) };
+  /** The little tag over a weather break (which fills the screen), redrawn each second. */
+  weatherLayer(f: FrameInput, sec: number): Promise<Img> {
+    const key = `${Math.floor(f.now.getTime() / 1000)}`;
+    if (this.strip?.key !== key) this.strip = { key, img: render(weatherStripSvg(f, sec)) };
     return this.strip.img;
   }
 }

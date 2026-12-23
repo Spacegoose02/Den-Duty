@@ -90,9 +90,10 @@ export function SantaTvCard() {
         {data.settings.on && <span className={`pill${data.channel.running ? ' ok' : ''}`}>{data.channel.running ? (data.channel.clip ? `On air: ${data.channel.clip}` : 'On air') : 'Nobody watching'}</span>}
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        The sleigh tracker as a live TV channel for BingeBandit, Plex, Jellyfin, VLC or any app that takes an M3U playlist. It follows Santa
-        city by city with the countdown to your place, cuts to a short clip every so often (and to a city's own clip when Santa lands there),
-        and plays a radio station as the sound. Before the big night it shows the countdown and a practice flight.
+        The sleigh tracker as a live TV channel for BingeBandit, Plex, Jellyfin, VLC or any app that takes an M3U playlist, laid out like a
+        North Pole live-cam broadcast: a big camera window that follows Santa city by city, the Santa radar, where he is now, and counters for
+        the countdown, cookies and presents. Every so often a short clip plays in the camera window (and a city's own clip when Santa lands
+        there), and a radio station plays as the sound. Before the big night it shows the countdown and a practice flight.
       </p>
       {!data.tools.ffmpeg && <p className="small" style={{ margin: 0, color: 'var(--danger, #d33)' }}>⚠️ This server doesn't have ffmpeg, which Santa TV needs. The Docker image has it.</p>}
       <label className="row small check-row"><input type="checkbox" checked={s.on} onChange={(e) => set({ on: e.target.checked })} /> Turn on Santa TV</label>
