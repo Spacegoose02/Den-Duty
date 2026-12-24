@@ -14,7 +14,8 @@ import { holidaySettings } from './holiday.ts';
 import { weatherLink } from './weather.ts';
 import { sleighRoute } from '../../../shared/holiday.ts';
 import { isLang } from '../../../shared/languages.ts';
-import { cleanSantaTv, m3u, xmltv, type SantaTvSettings } from '../../../shared/santatv.ts';
+import { CLIP_WHEN, MAX_CLIPS, UPLOAD_MAX, cleanSantaTv, m3u, uploadName, xmltv, type ClipWhen, type SantaTvSettings } from '../../../shared/santatv.ts';
+import type { Readable } from 'node:stream';
 import { Channel, crawlWeather } from '../santatv/channel.ts';
 import { ClipStore } from '../santatv/clips.ts';
 import { logoSvg, png } from '../santatv/frames.ts';
@@ -71,6 +72,7 @@ export function santaTvRoutes(app: FastifyInstance, db: DatabaseSync): void {
         return [c.id, { state: f.state, live: !!f.live, seconds: f.duration ? Math.round(f.duration) : null, error: f.error ?? null }];
       })),
       folder: st.dropDir,
+      uploadMax: UPLOAD_MAX,
       weatherLinked: !!weatherLink(db, homeId).url,
       channel: channels.get(homeId)?.status() ?? { running: false },
     };
@@ -91,7 +93,40 @@ export function santaTvRoutes(app: FastifyInstance, db: DatabaseSync): void {
     const s = cleanSantaTv({ ...cur, ...(req.body as object ?? {}) }, cur.token);
     db.prepare('UPDATE homes SET santa_tv = ? WHERE id = ?').run(JSON.stringify(s), ctx.homeId);
     if (!s.on) { channels.get(ctx.homeId)?.stop(); channels.delete(ctx.homeId); }
+    if (cur.clips.some((c) => uploadName(c.url) && !s.clips.some((n) => n.url === c.url))) pruneUploads();
     return withTools(ctx.homeId);
+  });
+
+  /** Deletes uploaded videos that no home's clips use any more. */
+  const pruneUploads = () => {
+    const inUse = new Set<string>();
+    for (const r of db.prepare("SELECT santa_tv FROM homes WHERE santa_tv LIKE '%upload:%'").all() as Row[]) {
+      const raw = parseJson(r.santa_tv, null) as { clips?: { url?: unknown }[] } | null;
+      for (const c of raw?.clips ?? []) if (typeof c?.url === 'string') inUse.add(c.url);
+    }
+    clips().pruneUploads(inUse);
+  };
+
+  // Upload a video as a clip: the file is the body (streamed to disk, never held in memory), and the clip's name,
+  // city and when it plays come in the query. The clip is added to the list straight away.
+  app.register(async (scope) => {
+    scope.addContentTypeParser('application/octet-stream', (_req, payload, done) => done(null, payload));
+    scope.post('/api/homes/:homeId/santa-tv/clips/upload', { bodyLimit: UPLOAD_MAX }, async (req) => {
+      const ctx = homeCtx(db, req, 'parent');
+      if (ctx.access === 'caregiver') throw new HttpError(403, 'Ask a parent to add clips');
+      const q = req.query as { ext?: string; title?: string; city?: string; when?: string };
+      const cur = load(ctx.homeId);
+      if (cur.clips.length >= MAX_CLIPS) throw new HttpError(400, `Santa TV holds ${MAX_CLIPS} clips at most. Remove one first.`);
+      const body = req.body as Readable | undefined;
+      if (!body || typeof body.pipe !== 'function') throw new HttpError(400, 'Send the video file as the body');
+      let saved;
+      try { saved = await clips().saveUpload(body, String(q.ext ?? '')); } catch (e) { throw new HttpError(400, (e as Error).message); }
+      const when: ClipWhen = CLIP_WHEN.includes(q.when as ClipWhen) ? q.when as ClipWhen : 'any';
+      const clip = { id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, url: saved.url, title: String(q.title ?? '').trim() || 'Santa cam', city: String(q.city ?? '').trim(), start: null, when };
+      const s = cleanSantaTv({ ...cur, clips: [...cur.clips, clip] }, cur.token);
+      db.prepare('UPDATE homes SET santa_tv = ? WHERE id = ?').run(JSON.stringify(s), ctx.homeId);
+      return withTools(ctx.homeId);
+    });
   });
 
   app.post('/api/homes/:homeId/santa-tv/reset-link', async (req) => {

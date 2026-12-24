@@ -1,10 +1,14 @@
 // Santa TV's clips: links a parent adds (fetched once with yt-dlp, or ffmpeg for a plain video link, and kept in
-// <data>/santa-tv/cache; a live stream is tuned in to at each break instead) and any video files dropped in <data>/santa-tv/clips. Each one is measured with ffprobe so a
-// break can pick a stretch of it.
+// <data>/santa-tv/cache; a live stream is tuned in to at each break instead), videos a parent uploads (kept in
+// <data>/santa-tv/uploads) and any video files dropped in <data>/santa-tv/clips. Each one is measured with ffprobe so
+// a break can pick a stretch of it.
 import { spawn, execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { hash, type ClipWhen, type SantaClip } from '../../../shared/santatv.ts';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { UPLOAD_EXTS, UPLOAD_MAX, hash, uploadName, uploadUrl, type ClipWhen, type SantaClip } from '../../../shared/santatv.ts';
 
 export type ClipState = 'queued' | 'downloading' | 'ready' | 'failed';
 export interface ClipFile { state: ClipState; file?: string; duration?: number; error?: string; /** A live stream: tuned in for each break, never saved. */ live?: boolean }
@@ -51,6 +55,7 @@ const directVideo = (url: string) => VIDEO.test(new URL(url).pathname);
 export class ClipStore {
   readonly cacheDir: string;
   readonly dropDir: string;
+  readonly uploadDir: string;
   private files = new Map<string, ClipFile>();
   private queue: string[] = [];
   private busy = false;
@@ -61,7 +66,9 @@ export class ClipStore {
     this.cacheDir = path.join(dataDir, 'santa-tv', 'cache');
     this.dropDir = path.join(dataDir, 'santa-tv', 'clips');
     fs.mkdirSync(this.cacheDir, { recursive: true });
+    this.uploadDir = path.join(dataDir, 'santa-tv', 'uploads');
     fs.mkdirSync(this.dropDir, { recursive: true });
+    fs.mkdirSync(this.uploadDir, { recursive: true });
   }
 
   private base = (url: string) => `v${(hash(url) >>> 0).toString(36)}${(hash(`${url}#`) >>> 0).toString(36)}`;
@@ -70,6 +77,16 @@ export class ClipStore {
   status(url: string): ClipFile {
     const known = this.files.get(url);
     if (known) return known;
+    const up = uploadName(url);
+    if (up) {
+      // An uploaded video: ready while its file is there (it was checked with ffprobe when it came in).
+      const file = path.join(this.uploadDir, up);
+      if (!fs.existsSync(file)) return { state: 'failed', error: 'The uploaded video is gone. Remove this clip and upload it again.' };
+      const st: ClipFile = { state: 'ready', file };
+      this.files.set(url, st);
+      void probeSeconds(file).then((s) => { st.duration = s; });
+      return st;
+    }
     const base = this.base(url);
     const hit = fs.readdirSync(this.cacheDir).find((f) => f.startsWith(`${base}.`) && VIDEO.test(f));
     if (hit) {
@@ -170,6 +187,56 @@ export class ClipStore {
       throw new Error(r.err.trim().split('\n').pop() || "ffmpeg couldn't fetch this video");
     }
     return out;
+  }
+
+  /**
+   * Saves an uploaded video (the request body, as it streams in) and checks that ffprobe can read it. Returns the
+   * clip's link. Throws (and keeps nothing) when it's too big, cut off, or not a video.
+   */
+  async saveUpload(body: Readable, ext: string): Promise<{ url: string; seconds: number }> {
+    const e = ext.toLowerCase().replace(/^\./, '');
+    if (!(UPLOAD_EXTS as readonly string[]).includes(e)) throw new Error(`Upload a video file (${UPLOAD_EXTS.join(', ')})`);
+    const name = `u${Date.now().toString(36)}${randomBytes(4).toString('hex')}.${e}`;
+    const file = path.join(this.uploadDir, name);
+    const tmp = `${file}.part`;
+    try {
+      let size = 0;
+      const limit = new Transform({
+        transform(d: Buffer, _enc, cb) {
+          size += d.length;
+          cb(size > UPLOAD_MAX ? new Error(`That video is too big: ${Math.round(UPLOAD_MAX / 1024 / 1024)} MB at most`) : null, d);
+        },
+      });
+      try {
+        await pipeline(body, limit, fs.createWriteStream(tmp));
+      } catch (err) {
+        throw /too big/.test((err as Error).message) ? err : new Error('The upload was cut off. Try again.');
+      }
+      const seconds = await probeSeconds(tmp);
+      if (!(seconds > 0)) throw new Error("That file isn't a video Santa TV can play");
+      fs.renameSync(tmp, file);
+      const url = uploadUrl(name);
+      this.files.set(url, { state: 'ready', file, duration: seconds });
+      return { url, seconds };
+    } catch (err) {
+      fs.rmSync(tmp, { force: true });
+      throw err;
+    }
+  }
+
+  /** Deletes uploaded videos no clip uses any more (any older than a minute, so one being added isn't caught). */
+  pruneUploads(inUse: Set<string>): void {
+    let names: string[] = [];
+    try { names = fs.readdirSync(this.uploadDir); } catch { return; }
+    for (const n of names) {
+      const file = path.join(this.uploadDir, n);
+      if (inUse.has(uploadUrl(n))) continue;
+      try {
+        if (Date.now() - fs.statSync(file).mtimeMs < 60_000) continue;
+        fs.rmSync(file, { force: true });
+        this.files.delete(uploadUrl(n));
+      } catch { /* already gone */ }
+    }
   }
 
   /** Video files dropped in the clips folder, looked at again every 30 seconds. */

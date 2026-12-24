@@ -72,3 +72,40 @@ test('Santa TV: ffmpeg errors name the real reason, not the generic last line', 
   assert.doesNotMatch(msg, /0x55d1/);
   assert.doesNotMatch(msg, /Error opening input files/);
 });
+
+test('santa tv: parents can upload a video as a clip, and removing the clip deletes it', async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  let video: Buffer;
+  try {
+    const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'santa-up-')), 'tiny.mp4');
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=10', '-t', '2', '-pix_fmt', 'yuv420p', out]);
+    video = fs.readFileSync(out);
+  } catch {
+    t.skip('needs ffmpeg');
+    return;
+  }
+  const { call, mom, base, tablet } = await family();
+  const up = (jar: object, body: Buffer, q: string) => call(jar as never, 'POST', `${base}/santa-tv/clips/upload?${q}`, body, { 'content-type': 'application/octet-stream' });
+  assert.equal((await up(tablet, video, 'ext=mp4')).status, 403);
+  const bad = await up(mom, Buffer.from('not a video at all'), 'ext=mp4');
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.error, /isn't a video/);
+  assert.equal((await up(mom, video, 'ext=exe')).status, 400, 'only video files');
+
+  const res = await up(mom, video, 'ext=mp4&title=Reindeer%20Stables&city=Paris&when=night');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const clip = res.body.settings.clips.at(-1);
+  assert.match(clip.url, /^upload:u[a-z0-9]+\.mp4$/);
+  assert.deepEqual([clip.title, clip.city, clip.when], ['Reindeer Stables', 'Paris', 'night']);
+  assert.equal(res.body.clips[clip.id].state, 'ready');
+  const file = path.join(res.body.folder, '..', 'uploads', clip.url.slice('upload:'.length));
+  assert.ok(fs.existsSync(file), 'kept on the server');
+
+  // Removed from the list: its file goes (once it's a minute old, so one being added isn't caught).
+  fs.utimesSync(file, new Date(Date.now() - 120_000), new Date(Date.now() - 120_000));
+  await call(mom, 'PUT', `${base}/santa-tv`, { clips: res.body.settings.clips.filter((c: { id: string }) => c.id !== clip.id) });
+  assert.ok(!fs.existsSync(file), 'deleted');
+});
