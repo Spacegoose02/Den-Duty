@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HOLIDAY_DEFAULTS, sleighRoute } from './holiday.ts';
-import { cityMatches, clipWindow, cleanSantaTv, playsNow, sleighWeatherLine, trackerMoment, weatherBreakDue, weatherStreamUrl, practiceStops, PRACTICE_STRETCH } from './santatv.ts';
+import { cityMatches, clipWindow, cleanSantaTv, northPoleCamClips, playsNow, sleighWeatherLine, trackerMoment, weatherBreakDue, weatherStreamUrl, practiceStops, PRACTICE_STRETCH } from './santatv.ts';
 
 test('santa tv: a clip set for a city matches the stop names', () => {
   assert.equal(cityMatches('New York', 'New York City, New York'), true);
@@ -106,3 +106,15 @@ test('santa tv: the crawl says the weather at home, sleigh-pilot style', () => {
   assert.equal(sleighWeatherLine({ place: 'X', temp: null, unit: '°', icon: 'clear', label: '', alert: null }, 'Home'), null);
   assert.equal(sleighWeatherLine(null, 'Home'), null);
 });
+
+test('santa tv: Holiday mode North Pole cams play before Christmas Eve by time of day', () => {
+  assert.equal(cleanSantaTv({}, 't'.repeat(24)).northPoleCams, true);
+  assert.equal(cleanSantaTv({ northPoleCams: false }, 't'.repeat(24)).northPoleCams, false);
+  const cams = northPoleCamClips(HOLIDAY_DEFAULTS, 'America/New_York', new Date('2026-12-23T19:00:00Z')); // 2 PM EST -> day
+  assert.equal(cams.length, 4);
+  assert.equal(cams[1].title, 'TOY WORKSHOP');
+  assert.equal(cams[1].when, 'before');
+  assert.match(cams[1].url, /\/cam2_day\.mp4$/);
+  assert.equal(northPoleCamClips({ ...HOLIDAY_DEFAULTS, cams: 'off' }, 'America/New_York', new Date()).length, 0);
+});
+

@@ -10,13 +10,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import { homeInfo, homeToday } from '../chores.ts';
 import { holidaySettings } from '../routes/holiday.ts';
 import { homeWeather, weatherLink } from '../routes/weather.ts';
-import { sleighRoute, type SleighRoute } from '../../../shared/holiday.ts';
+import { sleighRoute, type HolidaySettings, type SleighRoute } from '../../../shared/holiday.ts';
 import { isLang, type Lang } from '../../../shared/languages.ts';
 import {
-  CRAWL_SPEEDS, PRACTICE_STRETCH, WEATHER_THEMES, cityMatches, clipWindow, playsNow, sleighWeatherLine, stopLabel, weatherBreakDue, weatherStreamUrl, type SantaTvSettings,
+  CRAWL_SPEEDS, PRACTICE_STRETCH, WEATHER_THEMES, cityMatches, clipWindow, northPoleCamClips, playsNow, sleighWeatherLine, stopLabel, weatherBreakDue, weatherStreamUrl, type SantaTvSettings,
 } from '../../../shared/santatv.ts';
 import { CAM, H, W, scene, type FrameInput } from './frames.ts';
-import { Picture, over } from './picture.ts';
+import { Picture, camWipe, over } from './picture.ts';
 import type { ClipStore, Playable } from './clips.ts';
 
 export const FPS = 20;
@@ -33,7 +33,7 @@ const IDLE = 60;
 /** A clip that hasn't sent a picture after this long is skipped. */
 const CLIP_WAIT = 15_000;
 
-interface Ctx { route: SleighRoute; timeZone: string; lang: Lang; s: SantaTvSettings; /** Weather Scout's channel, when weather breaks are on and it's linked. */ weatherStream: string | null }
+interface Ctx { route: SleighRoute; hs: HolidaySettings; timeZone: string; lang: Lang; s: SantaTvSettings; /** Weather Scout's channel, when weather breaks are on and it's linked. */ weatherStream: string | null }
 /** How often the crawl's weather line is looked at again (Weather Scout's answer is cached a few minutes anyway). */
 const WEATHER_EVERY = 5 * 60_000;
 
@@ -74,6 +74,8 @@ export class Channel {
   private clip: { p: Playable; dec: ChildProcessWithoutNullStreams; frames: Buffer[]; partial: Buffer[]; partialLen: number; started: number; first: number | null; done: boolean; size: number } | null = null;
   /** Ask for one clip next, from the settings card's "Play now". */
   playNext: string | null = null;
+  /** When the camera window last switched between tracker and clip, for a brief wipe transition. */
+  private switchAt = 0;
 
   private db: DatabaseSync;
   readonly homeId: string;
@@ -101,7 +103,7 @@ export class Channel {
     const s = this.load(this.homeId);
     const link = weatherLink(this.db, this.homeId);
     const weatherStream = s.weather && link.url ? weatherStreamUrl(link.url, link.key, s.weatherTheme) : null;
-    this.ctx = { route, timeZone: home.timezone, lang, s, weatherStream };
+    this.ctx = { route, hs, timeZone: home.timezone, lang, s, weatherStream };
     this.ctxAt = Date.now();
     if (Date.now() - this.weatherAt > WEATHER_EVERY) {
       this.weatherAt = Date.now();
@@ -276,7 +278,7 @@ export class Channel {
       const c = this.clip;
       const pic = c.frames.shift();
       if (pic) {
-        c.first ??= nowMs;
+        if (c.first == null) { c.first = nowMs; this.switchAt = nowMs; }
         if (c.frames.length < 10) c.dec.stdout.resume();
         this.lastTracker = false;
         if (c.p.weather) {
@@ -286,20 +288,28 @@ export class Channel {
           return pic;
         }
         // A clip plays in the camera window, with the radar and the counters carrying on around it.
-        return this.picture.tracker(f, sec, this.written * CRAWL_SPEEDS[ctx.s.crawlSpeed].step, { title: c.p.title, city: c.p.city || undefined, pixels: pic });
+        const out = await this.picture.tracker(f, sec, this.written * CRAWL_SPEEDS[ctx.s.crawlSpeed].step, { title: c.p.title, city: c.p.city || undefined, pixels: pic });
+        const wipeU = (nowMs - this.switchAt) / 350;
+        if (wipeU > 0 && wipeU < 1) camWipe(out, wipeU);
+        return out;
       }
       // Still waiting for the clip's first picture: keep the tracker going.
       if (c.first != null) return this.last;
     }
-    if (this.written % 2 === 1 && this.lastTracker) return this.picture.slideCrawl(this.last, this.written * CRAWL_SPEEDS[ctx.s.crawlSpeed].step) ?? this.last;
+    const wipeU = (nowMs - this.switchAt) / 350;
+    if (this.written % 2 === 1 && this.lastTracker && !(wipeU > 0 && wipeU < 1)) {
+      return this.picture.slideCrawl(this.last, this.written * CRAWL_SPEEDS[ctx.s.crawlSpeed].step) ?? this.last;
+    }
     const pic = await this.picture.tracker(f, sec, this.written * CRAWL_SPEEDS[ctx.s.crawlSpeed].step);
+    if (wipeU > 0 && wipeU < 1) camWipe(pic, wipeU);
     this.lastTracker = true;
     return pic;
   }
 
   /** Decides what's on: the tracker, the next clip in the rotation, or a city's clip when Santa lands there. */
   private async schedule(ctx: Ctx, f: FrameInput, nowMs: number): Promise<void> {
-    const clips = await this.clips.playable(ctx.s.clips);
+    const camPool = ctx.s.northPoleCams ? northPoleCamClips(ctx.hs, ctx.timeZone, f.now) : [];
+    const clips = await this.clips.playable([...ctx.s.clips, ...camPool]);
     if (this.mode === 'clip') {
       const c = this.clip;
       const len = c?.p.weather?.sec ?? ctx.s.clipSec;
@@ -307,6 +317,7 @@ export class Channel {
       if (!finished) return;
       this.endClip();
       this.mode = 'tracker';
+      this.switchAt = nowMs;
       this.segEnd = nowMs + ctx.s.every * 1000;
     }
     // Clips for the big night play only on the real night; the "before" ones during the countdown and practice flights.

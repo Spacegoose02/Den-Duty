@@ -16,6 +16,7 @@ interface SantaTvData {
   settings: SantaTvSettings;
   links: { m3u: string; guide: string; stream: string };
   clips: Record<string, ClipStatus>;
+  northPoleCams?: { mode: 'hosted' | 'local' | 'off'; ready: number; total: number };
   folder: string;
   uploadMax: number;
   weatherLinked: boolean;
@@ -282,6 +283,23 @@ export function SantaTvCard() {
                     </div>
                   );
                 })}
+                {g.when === 'before' && (
+                  <div className="stack" style={{ gap: 4, borderTop: '1px solid var(--line, rgba(127,127,127,.2))', paddingTop: 8 }}>
+                    <label className="row small check-row">
+                      <input type="checkbox" checked={s.northPoleCams} onChange={(e) => set({ northPoleCams: e.target.checked })} />
+                      📹 Play Holiday mode's 4 realistic North Pole cams (Reindeer Paddock, Toy Workshop, Mailroom, Bakery) during countdown breaks
+                    </label>
+                    {s.northPoleCams && data.northPoleCams && (
+                      <span className="small muted">
+                        {data.northPoleCams.mode === 'off'
+                          ? 'North Pole cams are turned off in Holiday mode settings above.'
+                          : data.northPoleCams.ready >= data.northPoleCams.total
+                            ? `✅ ${data.northPoleCams.ready}/${data.northPoleCams.total} North Pole cams cached for this time of day`
+                            : `⏳ ${data.northPoleCams.ready}/${data.northPoleCams.total} North Pole cams cached (fetched automatically when Santa TV starts)`}
+                      </span>
+                    )}
+                  </div>
+                )}
                 {g.when !== 'any' && (
                   <div className="row" style={{ alignItems: 'flex-end' }}>
                     <label className="stack small" style={{ gap: 4, flex: 3, minWidth: 220 }}>YouTube link (a video or a live stream) or video link
@@ -314,7 +332,7 @@ export function SantaTvCard() {
             A clip with a city plays when Santa lands in a place with that name ("New York" plays at New York City, New York); the rest take turns
             at the breaks, a different stretch each time. Videos are fetched once and kept on your server; a live stream is tuned in to at each
             break. Or upload a video from this device (up to {Math.round(data.uploadMax / 1024 / 1024)} MB): the name and city above go with it.{!data.tools.ytdlp && ' This server has no yt-dlp, so only direct links to video files work (the Docker image has it).'} You can
-            also drop video files in <code>{data.folder}</code> and they join the breaks, before and on Christmas Eve.
+            also drop video files in <code>{data.folder}</code> and they join the breaks (name a file <code>*.before.mp4</code> to play it only before Christmas Eve).
           </p>
         </>
       )}

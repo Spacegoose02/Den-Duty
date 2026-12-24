@@ -50,12 +50,15 @@ export async function probeSeconds(file: string): Promise<number> {
 }
 
 /** A direct link to a video file (rather than a page yt-dlp has to read). */
-const directVideo = (url: string) => VIDEO.test(new URL(url).pathname);
+const directVideo = (url: string) => {
+  try { return VIDEO.test(new URL(url, 'http://local').pathname); } catch { return false; }
+};
 
 export class ClipStore {
   readonly cacheDir: string;
   readonly dropDir: string;
   readonly uploadDir: string;
+  readonly holidayCamDir: string;
   private files = new Map<string, ClipFile>();
   private queue: string[] = [];
   private busy = false;
@@ -65,6 +68,7 @@ export class ClipStore {
   constructor(dataDir: string) {
     this.cacheDir = path.join(dataDir, 'santa-tv', 'cache');
     this.dropDir = path.join(dataDir, 'santa-tv', 'clips');
+    this.holidayCamDir = path.join(dataDir, 'holiday-cams');
     fs.mkdirSync(this.cacheDir, { recursive: true });
     this.uploadDir = path.join(dataDir, 'santa-tv', 'uploads');
     fs.mkdirSync(this.dropDir, { recursive: true });
@@ -73,8 +77,22 @@ export class ClipStore {
 
   private base = (url: string) => `v${(hash(url) >>> 0).toString(36)}${(hash(`${url}#`) >>> 0).toString(36)}`;
 
-  /** What's known about a link, starting its download if it's new. */
-  status(url: string): ClipFile {
+  /** Resolves a local /holiday-cams/<file> URL to disk if present. */
+  private localHolidayCam(url: string): ClipFile | null {
+    if (!url.startsWith('/holiday-cams/')) return null;
+    const name = path.basename(url.split('?')[0]);
+    const file = path.join(this.holidayCamDir, name);
+    if (!VIDEO.test(name) || !fs.existsSync(file)) {
+      return { state: 'failed', error: `Put ${name} in holiday-cams/` };
+    }
+    const st: ClipFile = { state: 'ready', file };
+    this.files.set(url, st);
+    void probeSeconds(file).then((s) => { st.duration = s; });
+    return st;
+  }
+
+  /** Checks what's already known or cached on disk without starting a new download. */
+  peek(url: string): ClipFile {
     const known = this.files.get(url);
     if (known) return known;
     const up = uploadName(url);
@@ -87,6 +105,8 @@ export class ClipStore {
       void probeSeconds(file).then((s) => { st.duration = s; });
       return st;
     }
+    const local = this.localHolidayCam(url);
+    if (local) return local;
     const base = this.base(url);
     const hit = fs.readdirSync(this.cacheDir).find((f) => f.startsWith(`${base}.`) && VIDEO.test(f));
     if (hit) {
@@ -95,6 +115,13 @@ export class ClipStore {
       void probeSeconds(st.file!).then((s) => { st.duration = s; });
       return st;
     }
+    return { state: 'queued' };
+  }
+
+  /** What's known about a link, starting its download if it's new. */
+  status(url: string): ClipFile {
+    const known = this.peek(url);
+    if (this.files.has(url) || known.state !== 'queued') return known;
     const st: ClipFile = { state: 'queued' };
     this.files.set(url, st);
     this.queue.push(url);
@@ -168,6 +195,13 @@ export class ClipStore {
 
   private async download(url: string): Promise<string> {
     const base = path.join(this.cacheDir, this.base(url));
+    if (directVideo(url)) {
+      const out = `${base}.mp4`;
+      const r = await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', url, '-t', String(MAX_SECONDS), '-an', '-c:v', 'copy', out], 10 * 60_000);
+      if (r.code === 0 && fs.existsSync(out)) return out;
+      fs.rmSync(out, { force: true });
+      if (!(await hasYtdlp())) throw new Error(r.err.trim().split('\n').pop() || "ffmpeg couldn't fetch this video");
+    }
     if (await hasYtdlp()) {
       // Video only (the channel plays the radio), 720p at most, one video even when the link is in a playlist.
       const r = await run('yt-dlp', [
@@ -179,14 +213,7 @@ export class ClipStore {
       if (hit) return path.join(this.cacheDir, hit);
       throw new Error(r.err.trim().split('\n').pop() || "yt-dlp couldn't get this video");
     }
-    if (!directVideo(url)) throw new Error("yt-dlp isn't installed, so only direct links to video files work");
-    const out = `${base}.mp4`;
-    const r = await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', url, '-t', String(MAX_SECONDS), '-an', '-c:v', 'copy', out], 10 * 60_000);
-    if (r.code !== 0 || !fs.existsSync(out)) {
-      fs.rmSync(out, { force: true });
-      throw new Error(r.err.trim().split('\n').pop() || "ffmpeg couldn't fetch this video");
-    }
-    return out;
+    throw new Error("yt-dlp isn't installed, so only direct links to video files work");
   }
 
   /**
@@ -239,6 +266,9 @@ export class ClipStore {
     }
   }
 
+  /** Force the dropped-clips folder to be rescanned on the next check. */
+  invalidateDropped(): void { this.dropped.at = 0; }
+
   /** Video files dropped in the clips folder, looked at again every 30 seconds. */
   async droppedClips(): Promise<Playable[]> {
     if (Date.now() - this.dropped.at < 30_000) return this.dropped.list;
@@ -254,7 +284,11 @@ export class ClipStore {
         d = { mtime, seconds: await probeSeconds(file) };
         this.durations.set(file, d);
       }
-      if (d.seconds > 0) list.push({ id: `file:${name}`, title: name.replace(VIDEO, '').replace(/[-_]+/g, ' '), city: '', start: null, file, duration: d.seconds, when: 'any' });
+      if (d.seconds > 0) {
+        const before = /\.before\.[^.]+$/i.test(name);
+        const title = name.replace(VIDEO, '').replace(/\.before$/i, '').replace(/[-_]+/g, ' ').trim();
+        list.push({ id: `file:${name}`, title, city: '', start: null, file, duration: d.seconds, when: before ? 'before' : 'any' });
+      }
     }
     this.dropped.list = list;
     return list;

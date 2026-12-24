@@ -14,7 +14,7 @@ import { holidaySettings } from './holiday.ts';
 import { weatherLink } from './weather.ts';
 import { sleighRoute } from '../../../shared/holiday.ts';
 import { isLang } from '../../../shared/languages.ts';
-import { CLIP_WHEN, MAX_CLIPS, UPLOAD_MAX, cleanSantaTv, m3u, uploadName, xmltv, type ClipWhen, type SantaTvSettings } from '../../../shared/santatv.ts';
+import { CLIP_WHEN, MAX_CLIPS, UPLOAD_MAX, cleanSantaTv, m3u, northPoleCamClips, uploadName, xmltv, type ClipWhen, type SantaTvSettings } from '../../../shared/santatv.ts';
 import type { Readable } from 'node:stream';
 import { Channel, crawlWeather } from '../santatv/channel.ts';
 import { ClipStore } from '../santatv/clips.ts';
@@ -64,6 +64,10 @@ export function santaTvRoutes(app: FastifyInstance, db: DatabaseSync): void {
   const view = (homeId: string) => {
     const s = load(homeId);
     const st = clips();
+    const home = homeInfo(db, homeId);
+    const hs = holidaySettings(db, homeId);
+    const np = northPoleCamClips(hs, home.timezone, new Date());
+    const npReady = np.filter((c) => st.peek(c.url).state === 'ready').length;
     return {
       settings: s,
       links: { m3u: `/api/santa-tv/${s.token}.m3u`, guide: `/api/santa-tv/${s.token}.xml`, stream: `/api/santa-tv/${s.token}/live.m3u8` },
@@ -71,6 +75,7 @@ export function santaTvRoutes(app: FastifyInstance, db: DatabaseSync): void {
         const f = st.status(c.url);
         return [c.id, { state: f.state, live: !!f.live, seconds: f.duration ? Math.round(f.duration) : null, error: f.error ?? null }];
       })),
+      northPoleCams: { mode: hs.cams, ready: npReady, total: np.length },
       folder: st.dropDir,
       uploadMax: UPLOAD_MAX,
       weatherLinked: !!weatherLink(db, homeId).url,

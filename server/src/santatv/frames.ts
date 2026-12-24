@@ -69,16 +69,21 @@ export const plain = (s: string): string => s.replace(/[\p{Extended_Pictographic
 const fit = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 const t2 = (sec: number, period: number) => (sec % period) / period;
 
-/** Snow falling in the camera window. */
-function snow(sec: number, n = 40): string {
+/** Three-layer parallax snow falling in the camera window. */
+function snow(sec: number, n = 60): string {
   let out = '';
   for (let i = 0; i < n; i++) {
     const seed = Math.sin(i * 91.7) * 10000;
     const r = seed - Math.floor(seed);
-    const speed = 30 + r * 50;
-    const x = CAM.x + ((i * 211.3) % CAM.w) + Math.sin(sec * 0.8 + i) * 12;
+    const layer = i % 3; // 0: far, 1: mid, 2: near
+    const speed = (layer === 0 ? 22 : layer === 1 ? 42 : 68) + r * 26;
+    const sway = (layer === 0 ? 6 : layer === 1 ? 13 : 22);
+    const wind = sec * (layer === 2 ? 18 : layer === 1 ? 10 : 4);
+    const x = CAM.x + (((i * 211.3 + wind) % CAM.w) + CAM.w) % CAM.w + Math.sin(sec * (0.7 + layer * 0.3) + i) * sway;
     const y = CAM.y + ((r * CAM.h + sec * speed) % (CAM.h + 20)) - 10;
-    out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(1.2 + r * 2.2).toFixed(1)}" fill="#fff" fill-opacity="${(0.35 + r * 0.45).toFixed(2)}"/>`;
+    const rad = layer === 0 ? 1.0 + r * 0.8 : layer === 1 ? 1.5 + r * 1.3 : 2.3 + r * 1.8;
+    const op = layer === 0 ? 0.22 + r * 0.2 : layer === 1 ? 0.35 + r * 0.3 : 0.5 + r * 0.35;
+    out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad.toFixed(1)}" fill="#fff" fill-opacity="${op.toFixed(2)}"/>`;
   }
   return out;
 }
@@ -88,43 +93,81 @@ const DEFS = `<defs>
 <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1d38"/><stop offset="1" stop-color="${PANEL}"/></linearGradient>
 <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2fbf8a"/><stop offset="1" stop-color="#5fe3b0"/></linearGradient>
 <linearGradient id="top" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a3101c"/><stop offset=".6" stop-color="#d6202f"/><stop offset="1" stop-color="#7d0c16"/></linearGradient>
-<radialGradient id="glow"><stop offset="0" stop-color="#ff3b4a" stop-opacity=".7"/><stop offset="1" stop-color="#ff3b4a" stop-opacity="0"/></radialGradient>
-<radialGradient id="nose"><stop offset="0" stop-color="#ff6060"/><stop offset="1" stop-color="#ff2020" stop-opacity="0"/></radialGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#ff3b4a" stop-opacity=".68"/><stop offset=".55" stop-color="#ffd878" stop-opacity=".18"/><stop offset="1" stop-color="#ff3b4a" stop-opacity="0"/></radialGradient>
+<radialGradient id="nose"><stop offset="0" stop-color="#ff7a7a"/><stop offset=".5" stop-color="#ff2a2a" stop-opacity=".45"/><stop offset="1" stop-color="#ff2020" stop-opacity="0"/></radialGradient>
+<linearGradient id="beam" x1="1" y1="0.5" x2="0" y2="0.5"><stop offset="0" stop-color="#ff4848" stop-opacity=".42"/><stop offset=".5" stop-color="#ffd878" stop-opacity=".14"/><stop offset="1" stop-color="#ffd878" stop-opacity="0"/></linearGradient>
+<linearGradient id="auroraG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38f5b5" stop-opacity="0"/><stop offset=".5" stop-color="#38f5b5" stop-opacity=".28"/><stop offset="1" stop-color="#7d6cff" stop-opacity="0"/></linearGradient>
+<linearGradient id="auroraV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c6cff" stop-opacity="0"/><stop offset=".5" stop-color="#56e0ff" stop-opacity=".22"/><stop offset="1" stop-color="#38f5b5" stop-opacity="0"/></linearGradient>
 <clipPath id="cam"><rect x="${CAM.x}" y="${CAM.y}" width="${CAM.w}" height="${CAM.h}"/></clipPath>
 <clipPath id="radar"><rect x="${RADAR.x}" y="${RADAR.y}" width="${RADAR.w}" height="${RADAR.h}"/></clipPath>
 </defs>`;
 
-function reindeer(x: number, sec: number, delay: number, rudolph = false): string {
-  const g = Math.sin((sec + delay) * Math.PI * 4) * 0.5;
-  return `<g transform="translate(${x},${g.toFixed(2)})">
-<path d="M-1.6,-3 l-.5,-1.8 l-.8,-.3 M-2.1,-4.8 l.2,-.8 M-0.9,-3 l.3,-1.9 l-.5,-.6 M-.6,-4.9 l.7,-.4" stroke="#e8c38a" stroke-width=".45" stroke-linecap="round" fill="none"/>
-<path d="M2.6,.4 L3.9,-.6 M-2.1,.9 l-1.8,1.5 M-1.3,1.1 l-1.2,2 M1.6,1.1 l1.9,1.2 M2.3,.9 l2.2,.5" stroke="#7a4a1e" stroke-width=".6" stroke-linecap="round" fill="none"/>
-<ellipse rx="3.1" ry="1.45" fill="#a0662d"/>
-<path d="M-2.2,-.6 L-2.6,-2.4" stroke="#a0662d" stroke-width="1.1" stroke-linecap="round"/>
-<ellipse cx="-3.1" cy="-2.7" rx="1.25" ry=".9" fill="#a0662d"/>
-<circle cx="-3.2" cy="-3" r=".22" fill="#111"/>
-${rudolph ? `<circle cx="-4.35" cy="-2.5" r="${(1.4 + Math.sin(sec * 6) * 0.4).toFixed(2)}" fill="url(#nose)"/>` : ''}
-<circle cx="-4.35" cy="-2.5" r="${rudolph ? 0.55 : 0.35}" fill="${rudolph ? '#ff2a2a' : '#111'}"/>
+function reindeer(x: number, y: number, sec: number, delay: number, flying: boolean, rudolph = false, shade = false): string {
+  const phase = (sec + delay) * Math.PI * (flying ? 5.2 : 1.4);
+  const g = flying ? Math.sin(phase) * 0.55 : Math.sin(phase) * 0.12;
+  const stride = flying ? Math.sin(phase) : 0.15;
+  const stride2 = flying ? Math.cos(phase) : -0.1;
+  const f1x = (-2.1 - stride * 1.4).toFixed(2), f1y = (2.3 + Math.max(0, -stride) * 0.7).toFixed(2);
+  const f2x = (-1.1 - stride2 * 1.2).toFixed(2), f2y = (2.6 + Math.max(0, stride2) * 0.6).toFixed(2);
+  const b1x = (1.8 + stride * 1.5).toFixed(2), b1y = (2.4 + Math.max(0, stride) * 0.7).toFixed(2);
+  const b2x = (2.5 + stride2 * 1.3).toFixed(2), b2y = (2.1 + Math.max(0, -stride2) * 0.6).toFixed(2);
+  const coat = shade ? '#8a5523' : '#a86c32';
+  const leg = shade ? '#643a15' : '#7a4a1e';
+  const tailX = (3.4 + Math.sin(phase * 0.7) * 0.3).toFixed(2);
+  return `<g transform="translate(${x.toFixed(2)},${(y + g).toFixed(2)})">
+${rudolph && flying ? `<polygon points="-4.3,-2.5 -16,-5.8 -16,0.8" fill="url(#beam)"/>` : ''}
+<path d="M-1.5,-3 l-.5,-1.8 l-.8,-.3 M-2,-4.8 l.2,-.8 M-0.8,-3 l.3,-1.9 l-.5,-.6 M-.5,-4.9 l.7,-.4" stroke="#e8c38a" stroke-width=".42" stroke-linecap="round" fill="none"/>
+<path d="M2.6,.2 L${tailX},-.6 M-2.1,.8 L${f1x},${f1y} M-1.3,1.0 L${f2x},${f2y} M1.5,1.0 L${b1x},${b1y} M2.2,.8 L${b2x},${b2y}" stroke="${leg}" stroke-width=".58" stroke-linecap="round" fill="none"/>
+<ellipse rx="2.9" ry="1.35" fill="${coat}"/>
+<path d="M-2.1,-.5 L-2.5,-2.3" stroke="${coat}" stroke-width="1.05" stroke-linecap="round"/>
+<ellipse cx="-3.0" cy="-2.6" rx="1.2" ry=".85" fill="${coat}"/>
+<circle cx="-3.15" cy="-2.85" r=".2" fill="#111"/>
+${rudolph ? `<circle cx="-4.2" cy="-2.4" r="${(1.8 + Math.sin(sec * 7) * 0.45).toFixed(2)}" fill="url(#nose)"/>` : ''}
+<circle cx="-4.2" cy="-2.4" r="${rudolph ? 0.56 : 0.32}" fill="${rudolph ? '#ff2a2a' : '#111'}"/>
 </g>`;
 }
 
 const GIFTS = ['#ff3b4a', '#2ecc71', '#4aa8ff', '#ffd878'];
 
-/** Santa in his sleigh behind three reindeer, facing west (or east), drawn around (0,0) in sleigh units. */
-function sleigh(sec: number, east: boolean, landed: boolean, flying: boolean, scale: number): string {
-  const bob = Math.sin(sec * Math.PI * (landed ? 2.8 : 1.4)) * 0.6;
+/** 4-point sparkle star centered at (0,0). */
+function starPath(r: number): string {
+  const k = r * 0.28;
+  return `M0,${-r} L${k},${-k} L${r},0 L${k},${k} L0,${r} L${-k},${k} L${-r},0 L${-k},${-k} Z`;
+}
+
+/** Santa in his sleigh behind the full 9-reindeer team (Rudolph + 4 pairs), drawn around (0,0) in sleigh units. */
+function sleigh(sec: number, east: boolean, landed: boolean, flying: boolean, scale: number, pitch = 0, fullTeam = true): string {
+  const bob = Math.sin(sec * Math.PI * (landed ? 2.6 : 1.5)) * (flying ? 0.55 : 0.15);
   let gifts = '';
+  let wake = '';
   if (flying) {
     GIFTS.forEach((c, i) => {
-      const u = t2(sec + i * (landed ? 0.35 : 0.6), landed ? 1.4 : 2.4);
-      // Opacity goes on the shapes, not the group: resvg can't make a layer for a group that ends up off the canvas.
+      const u = t2(sec + i * (landed ? 0.35 : 0.6), landed ? 1.3 : 2.3);
       const o = (1 - u).toFixed(2);
-      gifts += `<g transform="translate(${4 + i * 2.2},${(4 + u * 14).toFixed(2)}) rotate(${(u * 160).toFixed(0)})"><rect x="-1.2" y="-1.2" width="2.4" height="2.4" rx=".3" fill="${c}" fill-opacity="${o}"/><path d="M0,-1.2 V1.2 M-1.2,0 H1.2" stroke="#fff" stroke-opacity="${o}" stroke-width=".4"/></g>`;
+      gifts += `<g transform="translate(${4 + i * 2.2},${(4 + u * 14).toFixed(2)}) rotate(${(u * 160).toFixed(0)})"><rect x="-1.1" y="-1.1" width="2.2" height="2.2" rx=".3" fill="${c}" fill-opacity="${o}"/><path d="M0,-1.1 V1.1 M-1.1,0 H1.1" stroke="#fff" stroke-opacity="${o}" stroke-width=".35"/></g>`;
     });
+    if (!landed) {
+      for (let i = 0; i < 9; i++) {
+        const u = t2(sec + i * 0.19, 1.5);
+        const sx = 15 + u * 26;
+        const sy = 1.5 + Math.sin(u * 8 + i * 1.7) * 2.4 + u * 2.2;
+        const r = (1 - u) * (i % 2 === 0 ? 1.45 : 0.95);
+        const op = ((1 - u) * 0.85).toFixed(2);
+        const col = i % 3 === 0 ? '#ffd878' : i % 3 === 1 ? '#fff' : '#7ef9ff';
+        wake += `<path d="${starPath(Number(r.toFixed(2)))}" transform="translate(${sx.toFixed(1)},${sy.toFixed(1)}) rotate(${(u * 90).toFixed(0)})" fill="${col}" fill-opacity="${op}"/>`;
+      }
+    }
   }
-  return `<g transform="scale(${east ? -scale : scale},${scale})">${gifts}<g transform="translate(0,${bob.toFixed(2)})">
-<path d="M-1,2 L-6,.4 M-1,2 L-15,.4 M-1,2 L-24,.4" stroke="#ffd878" stroke-width=".3" fill="none" stroke-opacity=".8"/>
-${reindeer(-8.5, sec, 0)}${reindeer(-17.5, sec, 0.2)}${reindeer(-26.5, sec, 0.4, true)}
+  const team = fullTeam
+    ? `${reindeer(-6.5, -1.6, sec, 0.05, flying, false, true)}${reindeer(-13.5, -1.6, sec, 0.22, flying, false, true)}${reindeer(-20.5, -1.6, sec, 0.39, flying, false, true)}${reindeer(-27.5, -1.6, sec, 0.56, flying, false, true)}
+<path d="M-1,2 L-34,0.2 M-1,2 L-27,-1.2 M-1,2 L-27,2.4" stroke="#ffd878" stroke-width=".26" fill="none" stroke-opacity=".7"/>
+${reindeer(-6.5, 1.7, sec, 0.13, flying)}${reindeer(-13.5, 1.7, sec, 0.3, flying)}${reindeer(-20.5, 1.7, sec, 0.47, flying)}${reindeer(-27.5, 1.7, sec, 0.64, flying)}
+${reindeer(-34.8, 0.1, sec, 0.8, flying, true)}`
+    : `<path d="M-1,2 L-6,.4 M-1,2 L-15,.4 M-1,2 L-24,.4" stroke="#ffd878" stroke-width=".3" fill="none" stroke-opacity=".8"/>
+${reindeer(-8.5, 0, sec, 0, flying)}${reindeer(-17.5, 0, sec, 0.2, flying)}${reindeer(-26.5, 0, sec, 0.4, flying, true)}`;
+  const rot = flying && !landed ? ` rotate(${pitch.toFixed(1)})` : '';
+  return `<g transform="scale(${east ? -scale : scale},${scale})${rot}">${wake}${gifts}<g transform="translate(0,${bob.toFixed(2)})">
+${team}
 <circle cx="12.6" cy="-3.4" r="2.4" fill="#8a5a2b"/>
 <path d="M11.4,-5.6 l1.2,-1.1 l1,1.1" stroke="#5a3a1a" stroke-width=".5" fill="none"/>
 <rect x="6.6" y="-4.6" width="4" height="4.4" rx="1.6" fill="#e0202e"/>
@@ -241,6 +284,13 @@ export function mapSvg(route: SleighRoute, kind: MapKind): string {
   const step = radar ? 20 : 30;
   for (let x = 0; x <= 360; x += step) grid += `<line x1="${x}" y1="${vy}" x2="${x}" y2="${vy + vh}" stroke="${c.grid}" stroke-opacity="${c.gridO}" stroke-width="${sw(1)}"/>`;
   for (let y = 0; y <= 180; y += step) grid += `<line x1="0" y1="${y}" x2="360" y2="${y}" stroke="${c.grid}" stroke-opacity="${c.gridO}" stroke-width="${sw(1)}"/>`;
+  if (radar) {
+    for (const r of [42, 84, 126, 168]) {
+      grid += `<circle cx="180" cy="90" r="${r}" fill="none" stroke="#5fe3b0" stroke-opacity=".13" stroke-width="${sw(0.9)}" stroke-dasharray="${sw(3)} ${sw(4)}"/>`;
+    }
+    grid += `<line x1="180" y1="${vy}" x2="180" y2="${vy + vh}" stroke="#5fe3b0" stroke-opacity=".16" stroke-width="${sw(0.9)}"/>`;
+    grid += `<line x1="0" y1="90" x2="360" y2="90" stroke="#5fe3b0" stroke-opacity=".16" stroke-width="${sw(0.9)}"/>`;
+  }
   let stops = '';
   R.forEach((s) => {
     if (s.northPole || s.home) return;
@@ -623,6 +673,126 @@ function flownPath(sc: Scene, R: SleighRoute['stops'], scr: (lat: number, lon: n
   return d;
 }
 
+/** Solar declination and subsolar longitude for UTC `now`. */
+function sunPos(now: Date): { declRad: number; sunLon: number } {
+  const start = Date.UTC(now.getUTCFullYear(), 0, 1);
+  const day = Math.floor((now.getTime() - start) / 86400e3);
+  const declRad = (-23.44 * Math.PI / 180) * Math.cos((2 * Math.PI / 365) * (day + 10));
+  const hrs = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
+  return { declRad, sunLon: (12 - hrs) * 15 };
+}
+
+/** Equirectangular night-side shadow polygon + twilight edge in screen space. */
+function nightTerminator(now: Date, scr: (lat: number, lon: number, off?: number) => [number, number], tiles: number[]): { shadow: string; edge: string } {
+  const { declRad, sunLon } = sunPos(now);
+  const tanD = Math.abs(Math.tan(declRad)) < 0.02 ? (declRad >= 0 ? 0.02 : -0.02) : Math.tan(declRad);
+  const poleLat = declRad < 0 ? 90 : -90;
+  let shadow = '', edge = '';
+  for (const off of tiles) {
+    const pts: [number, number][] = [];
+    for (let lon = -180; lon <= 180; lon += 6) {
+      const termLat = Math.atan(-Math.cos(((lon - sunLon) * Math.PI) / 180) / tanD) * (180 / Math.PI);
+      pts.push(scr(termLat, lon, off));
+    }
+    const [p0x, p0y] = scr(poleLat, -180, off);
+    const [p1x, p1y] = scr(poleLat, 180, off);
+    const curve = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
+    edge += curve;
+    shadow += `${curve}L${p1x.toFixed(1)},${p1y.toFixed(1)}L${p0x.toFixed(1)},${p0y.toFixed(1)}Z`;
+  }
+  return { shadow, edge };
+}
+
+/** Next `limit` upcoming legs on the radar in dashed cyan. */
+function upcomingPath(sc: Scene, R: SleighRoute['stops'], rscr: (lat: number, lon: number) => [number, number], limit = 10): string {
+  const { p } = sc;
+  if (!sc.live || p.state === 'done' || p.state === 'after') return '';
+  const startIdx = p.state === 'pre' ? 0 : Math.min(R.length - 2, p.i);
+  const pts: [number, number][] = p.state === 'fly'
+    ? [[p.lat, p.lon], ...R.slice(startIdx + 1, startIdx + 1 + limit).map((s) => [s.lat, s.lon] as [number, number])]
+    : R.slice(0, Math.min(R.length, limit)).map((s) => [s.lat, s.lon] as [number, number]);
+  let d = '', pen = false;
+  for (let i = 1; i < pts.length; i++) {
+    const [ala, alo] = pts[i - 1], [bla, blo] = pts[i];
+    if (Math.abs(blo - alo) > 180) { pen = false; continue; }
+    const [ax, ay] = rscr(ala, alo), [bx, by] = rscr(bla, blo);
+    d += `${pen ? '' : `M${ax.toFixed(1)},${ay.toFixed(1)}`}L${bx.toFixed(1)},${by.toFixed(1)}`;
+    pen = true;
+  }
+  return d;
+}
+
+/** Rotating phosphor radar sweep beam + signal bars for the radar window. */
+function radarSweep(sec: number): string {
+  const cx = RADAR.x + RADAR.w / 2, cy = RADAR.y + RADAR.h / 2;
+  const radius = 250;
+  const angle = t2(sec, 4.5) * Math.PI * 2;
+  const wedge = (spanDeg: number, op: string) => {
+    const a1 = angle;
+    const a0 = angle - (spanDeg * Math.PI) / 180;
+    const x0 = cx + Math.cos(a0) * radius, y0 = cy + Math.sin(a0) * radius;
+    const x1 = cx + Math.cos(a1) * radius, y1 = cy + Math.sin(a1) * radius;
+    return `<path d="M${cx},${cy}L${x0.toFixed(1)},${y0.toFixed(1)}A${radius},${radius} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}Z" fill="#5fe3b0" fill-opacity="${op}"/>`;
+  };
+  const lx = cx + Math.cos(angle) * radius, ly = cy + Math.sin(angle) * radius;
+  // 4-bar live radar telemetry meter next to LIVE SANTA RADAR pill
+  let bars = '';
+  for (let b = 0; b < 4; b++) {
+    const h = 4 + b * 3;
+    const on = (Math.floor(sec * 3) + b) % 5 !== 0;
+    bars += `<rect x="${RADAR.x + 191 + b * 4}" y="${RADAR.y + 27 - h}" width="2.5" height="${h}" rx="1" fill="#5fe3b0" fill-opacity="${on ? '.85' : '.25'}"/>`;
+  }
+  return `${wedge(42, '.05')}${wedge(24, '.09')}${wedge(10, '.16')}<line x1="${cx}" y1="${cy}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="#7ef9d0" stroke-opacity=".7" stroke-width="1.5"/>${bars}`;
+}
+
+/** Animated Aurora Borealis ribbons, launchpad lights, beacon tower, and bustling elves at the North Pole dock. */
+function northPoleScene(sec: number, cam: Camera): string {
+  const [sx, sy] = parkedAt(cam);
+  // Aurora ribbons near top of CAM
+  const wave = (y0: number, amp: number, phase: number, thick: number, fill: string) => {
+    let top = '', bot = '';
+    for (let x = CAM.x; x <= CAM.x + CAM.w; x += 28) {
+      const u = (x - CAM.x) / CAM.w;
+      const y = y0 + Math.sin(u * Math.PI * 3 + sec * 0.7 + phase) * amp + Math.cos(u * Math.PI * 5 - sec * 0.45) * (amp * 0.45);
+      top += `${x === CAM.x ? 'M' : 'L'}${x},${y.toFixed(1)}`;
+      bot = `L${x},${(y + thick + Math.sin(u * 9 + sec) * 8).toFixed(1)}` + bot;
+    }
+    return `<path d="${top}${bot}Z" fill="${fill}"/>`;
+  };
+  let out = wave(CAM.y + 58, 14, 0, 38, 'url(#auroraG)') + wave(CAM.y + 78, 11, 2.1, 30, 'url(#auroraV)');
+  // Launchpad deck & chasing runway lights under the sleigh
+  const rx0 = sx - 170, rx1 = sx + 100, ry = sy + 20;
+  out += `<rect x="${rx0}" y="${ry}" width="${rx1 - rx0}" height="10" rx="5" fill="#0d1b33" fill-opacity=".85" stroke="#5fe3b0" stroke-opacity=".45" stroke-width="1.2"/>`;
+  const lights = 10;
+  const active = Math.floor(sec * 7) % lights;
+  for (let i = 0; i < lights; i++) {
+    const lx = rx0 + 14 + (i * (rx1 - rx0 - 28)) / (lights - 1);
+    const bright = i === active || i === (active + 1) % lights;
+    out += `<circle cx="${lx.toFixed(1)}" cy="${ry + 5}" r="${bright ? 3.2 : 2}" fill="${bright ? '#ffd878' : '#5fe3b0'}" fill-opacity="${bright ? '.95' : '.4'}"/>`;
+  }
+  // Candy-cane beacon tower right of the sleigh
+  const bx = sx + 74, by = ry;
+  out += `<rect x="${bx - 3}" y="${by - 42}" width="6" height="42" rx="2" fill="#fff"/><path d="M${bx - 3},${by - 36} L${bx + 3},${by - 30} M${bx - 3},${by - 24} L${bx + 3},${by - 18} M${bx - 3},${by - 12} L${bx + 3},${by - 6}" stroke="#d6202f" stroke-width="3.2"/>
+<circle cx="${bx}" cy="${by - 45}" r="${(4 + Math.sin(sec * 6) * 1.5).toFixed(1)}" fill="#ff3b4a" fill-opacity="${(0.55 + 0.45 * Math.sin(sec * 6)).toFixed(2)}"/>`;
+  // Scurrying tiny elf helpers carrying gift boxes onto the sleigh
+  for (let e = 0; e < 3; e++) {
+    const u = t2(sec + e * 0.33, 2.2);
+    const dir = u < 0.5 ? 1 : -1;
+    const p = u < 0.5 ? u * 2 : (1 - u) * 2;
+    const ex = sx + 54 - p * 44;
+    const ey = ry - 2 + Math.abs(Math.sin(sec * 14 + e * 2)) * -3;
+    const col = e === 1 ? '#d6202f' : '#2ecc71';
+    out += `<g transform="translate(${ex.toFixed(1)},${ey.toFixed(1)}) scale(${dir},1)">
+<rect x="-2.5" y="-10" width="5" height="7" rx="1.5" fill="${col}"/>
+<circle cx="0" cy="-12.5" r="2.5" fill="#f6c9a8"/>
+<path d="M-2.5,-14 L0,-19 L2.5,-14 Z" fill="${col}"/>
+<circle cx="0" cy="-19.5" r="1" fill="#fff"/>
+${dir > 0 ? `<rect x="2.5" y="-10" width="5" height="5" rx=".8" fill="${GIFTS[e]}"/><path d="M5,-10 V-5 M2.5,-7.5 H7.5" stroke="#fff" stroke-width=".7"/>` : ''}
+</g>`;
+  }
+  return out;
+}
+
 /**
  * The sleigh, the snow and the path flown in the camera window, and the radar's path and blip: drawn for every frame.
  * With `camera` false (a clip is in the window) only the radar's part.
@@ -641,7 +811,8 @@ export function fastSvg(f: FrameInput, sec: number, sc: Scene, cam: Camera, with
       return [(x + off) * K_CAM + cam.ox, y * K_CAM + cam.oy];
     };
     const tiles = [-360, 0, 360];
-    let inner = '';
+    const term = nightTerminator(f.now, scr, tiles);
+    let inner = `<path d="${term.shadow}" fill="#020714" fill-opacity=".30"/><path d="${term.edge}" fill="none" stroke="#ffb86c" stroke-opacity=".18" stroke-width="1.5"/>`;
     if (flown) {
       const d = flownPath(sc, R, scr, CAM, tiles, true);
       if (d) inner += `<path d="${d}" fill="none" stroke="#ffd878" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -657,30 +828,54 @@ export function fastSvg(f: FrameInput, sec: number, sc: Scene, cam: Camera, with
       const [x, y] = scr(home.lat, home.lon, off);
       if (inCam(x, y, 10)) inner += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 + Math.sin(sec * 3) * 1.5).toFixed(1)}" fill="#ff3b4a" stroke="#ffd878" stroke-width="2.5"/>`;
     }
+    if (!flying) inner += northPoleScene(sec, cam);
     // The sleigh, the same size at any zoom. Parked, he waits at the North Pole.
     const at = flying ? scr(p.lat, p.lon) : parkedAt(cam);
-    let heading = sc.live && p.i < R.length - 1 ? R[p.i + 1].lon - R[p.i].lon : -1;
-    if (heading > 180) heading -= 360;
-    if (heading < -180) heading += 360;
-    inner += `<g transform="translate(${at[0].toFixed(1)},${at[1].toFixed(1)})"><circle r="${(44 + Math.sin(sec * 4) * 6).toFixed(1)}" fill="url(#glow)"/>${sleigh(sec, heading > 3, sc.live && p.landed, flying, flying ? 3.4 : 2.8)}</g>`;
+    if (flying && p.landed) {
+      const lu = t2(sec, 1.4);
+      inner += `<circle cx="${at[0].toFixed(1)}" cy="${at[1].toFixed(1)}" r="${(10 + lu * 36).toFixed(1)}" fill="none" stroke="#ffd878" stroke-opacity="${(1 - lu).toFixed(2)}" stroke-width="2.2"/>`;
+    }
+    let dlon = sc.live && p.i < R.length - 1 ? R[p.i + 1].lon - R[p.i].lon : -1;
+    if (dlon > 180) dlon -= 360;
+    if (dlon < -180) dlon += 360;
+    const dlat = sc.live && p.i < R.length - 1 ? R[p.i + 1].lat - R[p.i].lat : 0;
+    const pitch = flying && !p.landed ? Math.max(-14, Math.min(14, (dlat / Math.max(8, Math.abs(dlon))) * 14)) : 0;
+    inner += `<g transform="translate(${at[0].toFixed(1)},${at[1].toFixed(1)})"><circle r="${(46 + Math.sin(sec * 4) * 6).toFixed(1)}" fill="url(#glow)"/>${sleigh(sec, dlon > 3, sc.live && p.landed, flying, flying ? 3.0 : 2.55, pitch, true)}</g>`;
     out += `<g clip-path="url(#cam)">${inner}${snow(sec)}</g>`;
   }
-  // The radar: the path flown, home, and Santa's blip with its sweep ring.
+  // The radar: day/night terminator, sweep beam, flown & upcoming routes, home, and Santa's locked blip.
   const rscr = (lat: number, lon: number): [number, number] => {
     const [x, y] = mapXY(lat, lon);
     return [RADAR.x + x * K_RADAR, RADAR.y + (y - RADAR_Y0) * K_RADAR];
   };
-  let radar = '';
+  const rTerm = nightTerminator(f.now, (la, lo) => rscr(la, lo), [0]);
+  let radar = `<path d="${rTerm.shadow}" fill="#020816" fill-opacity=".42"/><path d="${rTerm.edge}" fill="none" stroke="#ffb86c" stroke-opacity=".22" stroke-width="1"/>`;
+  radar += radarSweep(sec);
+  const up = upcomingPath(sc, R, rscr);
+  if (up) radar += `<path d="${up}" fill="none" stroke="#5fe3b0" stroke-opacity=".45" stroke-width="1.1" stroke-dasharray="3 3"/>`;
   if (flown) {
     const d = flownPath(sc, R, (la, lo) => rscr(la, lo), RADAR, [0], false);
-    if (d) radar += `<path d="${d}" fill="none" stroke="#ffd878" stroke-opacity=".55" stroke-width="1.1" stroke-linejoin="round"/>`;
+    if (d) radar += `<path d="${d}" fill="none" stroke="#ffd878" stroke-opacity=".75" stroke-width="1.3" stroke-linejoin="round"/>`;
+    for (let i = 1; i <= sc.visited && i < R.length - 1; i++) {
+      if (R[i].home) continue;
+      const [vx, vy] = rscr(R[i].lat, R[i].lon);
+      radar += `<circle cx="${vx.toFixed(1)}" cy="${vy.toFixed(1)}" r="1.5" fill="#ffd878" fill-opacity=".9"/>`;
+    }
+  }
+  if (sc.live && p.i < R.length - 1) {
+    const [nx, ny] = rscr(R[p.i + 1].lat, R[p.i + 1].lon);
+    radar += `<circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="${(3 + Math.sin(sec * 5) * 1.2).toFixed(1)}" fill="none" stroke="#5fe3b0" stroke-opacity=".85" stroke-width="1.2"/>`;
   }
   const [hx, hy] = rscr(home.lat, home.lon);
   radar += `<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="3.5" fill="#ffd878" stroke="#fff" stroke-width="1"/>`;
   const [bx, by] = sc.live ? rscr(p.lat, p.lon) : rscr(88, home.lon);
-  const u = t2(sec, 1.6);
-  radar += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${(4 + u * 18).toFixed(1)}" fill="none" stroke="#ff3b4a" stroke-opacity="${(1 - u).toFixed(2)}" stroke-width="2"/>
-<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="5" fill="#ff3b4a" stroke="#fff" stroke-width="1.5"/>`;
+  const u1 = t2(sec, 1.8), u2 = t2(sec + 0.9, 1.8);
+  const lockR = sc.live && (p.landed || p.f > 0.85) ? 9 + Math.sin(sec * 8) * 1.5 : 12;
+  const retCol = sc.live && (p.landed || p.f > 0.85) ? '#ffd878' : '#5fe3b0';
+  radar += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${(4 + u1 * 18).toFixed(1)}" fill="none" stroke="#ff3b4a" stroke-opacity="${(1 - u1).toFixed(2)}" stroke-width="1.8"/>
+<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${(4 + u2 * 18).toFixed(1)}" fill="none" stroke="#5fe3b0" stroke-opacity="${((1 - u2) * 0.7).toFixed(2)}" stroke-width="1.2"/>
+<path d="M${(bx - lockR).toFixed(1)},${(by - lockR + 4).toFixed(1)}V${(by - lockR).toFixed(1)}H${(bx - lockR + 4).toFixed(1)} M${(bx + lockR - 4).toFixed(1)},${(by - lockR).toFixed(1)}H${(bx + lockR).toFixed(1)}V${(by - lockR + 4).toFixed(1)} M${(bx - lockR).toFixed(1)},${(by + lockR - 4).toFixed(1)}V${(by + lockR).toFixed(1)}H${(bx - lockR + 4).toFixed(1)} M${(bx + lockR - 4).toFixed(1)},${(by + lockR).toFixed(1)}H${(bx + lockR).toFixed(1)}V${(by + lockR - 4).toFixed(1)}" fill="none" stroke="${retCol}" stroke-opacity=".9" stroke-width="1.4"/>
+<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="4.8" fill="#ff3b4a" stroke="#fff" stroke-width="1.5"/>`;
   out += `<g clip-path="url(#radar)">${radar}</g>`;
   // Text is left to the slow layer and the crawl strip: every <text> makes resvg load the fonts again.
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${DEFS}${out}</svg>`;
@@ -711,7 +906,7 @@ ${logo(x + 18, y + 30, 22)}
 export function logoSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">${DEFS}
 <rect width="512" height="512" rx="96" fill="url(#top)"/>
-<g transform="translate(256,250) scale(9)">${sleigh(0.3, false, false, false, 1).replace('<g transform="scale(1,1)">', '<g transform="translate(5,0)">')}</g>
+<g transform="translate(256,250) scale(9)">${sleigh(0.3, false, false, false, 1, 0, false).replace('<g transform="scale(1,1)">', '<g transform="translate(5,0)">')}</g>
 <text x="256" y="440" font-size="96" font-weight="bold" fill="#fff" text-anchor="middle">SANTA<tspan fill="#ffd878" dx="24">TV</tspan></text>
 </svg>`;
 }

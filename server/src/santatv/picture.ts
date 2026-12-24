@@ -11,9 +11,30 @@ import type { SleighRoute } from '../../../shared/holiday.ts';
 
 type Img = { width: number; height: number; pixels: Buffer };
 
-async function render(svg: string): Promise<Img> {
+export async function renderSvg(svg: string): Promise<Img> {
   const r = await renderAsync(svg, { font: fontOptions(), background: 'rgba(0,0,0,0)' });
   return { width: r.width, height: r.height, pixels: r.pixels };
+}
+const render = renderSvg;
+
+/** Brief TV scanline/brightening wipe over the CAM window on a clip transition (`u` from 0 to 1). */
+export function camWipe(rgba: Buffer, u: number): void {
+  if (u <= 0 || u >= 1 || rgba.length !== W * H * 4) return;
+  const bandY = Math.round(CAM.y + u * CAM.h);
+  const fade = 1 - u;
+  for (let y = CAM.y; y < CAM.y + CAM.h; y++) {
+    const dist = Math.abs(y - bandY);
+    const scan = (y & 3) === 0 ? 0.55 : 1;
+    const flash = dist < 14 ? (1 - dist / 14) * 140 * fade : 0;
+    const row = y * W * 4;
+    for (let x = CAM.x; x < CAM.x + CAM.w; x++) {
+      const i = row + x * 4;
+      const k = 1 - fade * (1 - scan) * 0.6;
+      rgba[i] = Math.min(255, Math.round(rgba[i] * k + flash));
+      rgba[i + 1] = Math.min(255, Math.round(rgba[i + 1] * k + flash));
+      rgba[i + 2] = Math.min(255, Math.round(rgba[i + 2] * k + flash * 1.05));
+    }
+  }
 }
 
 /** Draws premultiplied RGBA `src` over `dst` (same size), skipping clear pixels four bytes at a time. */
@@ -74,10 +95,10 @@ export class Picture {
     if (this.slow?.key !== slowKey) this.slow = { key: slowKey, img: render(slowSvg(f, sec, sc, cam, clip)) };
     const text = crawlText(f, sc);
     if (this.crawl?.text !== text) this.crawl = { text, img: render(crawlSvg(text).svg) };
-    // Under a clip only the radar's blip moves, so its layer is drawn a few times a second rather than every frame.
+    // Under a clip the radar's sweep and blip still move smoothly at 10 FPS.
     let fast: Promise<Img>;
     if (clip) {
-      const key = `${Math.floor(sec * 5)}|${slowKey}`;
+      const key = `${Math.floor(sec * 10)}|${slowKey}`;
       if (this.clipFast?.key !== key) this.clipFast = { key, img: render(fastSvg(f, sec, sc, cam, false)) };
       fast = this.clipFast.img;
     } else fast = render(fastSvg(f, sec, sc, cam));

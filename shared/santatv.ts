@@ -3,7 +3,7 @@
 // lands there), and plays an internet radio station (a SUB/WAVE Christmas station, say) as the sound.
 // This file holds the settings and the pure parts (what's on, and when), so the server, the settings card and the
 // tests agree.
-import { sleighAt, type SleighPosition, type SleighRoute } from './holiday.ts';
+import { camClips, camPeriod, sleighAt, type HolidaySettings, type SleighPosition, type SleighRoute } from './holiday.ts';
 
 export interface SantaClip {
   id: string;
@@ -45,6 +45,8 @@ export interface SantaTvSettings {
   weatherEvery: number;
   /** How long a weather break lasts, in seconds. */
   weatherSec: number;
+  /** Before the big night: include Holiday mode's 4 North Pole cams (Reindeer Paddock, Toy Workshop, Mailroom, Bakery) in breaks. */
+  northPoleCams: boolean;
   /** The family's own lines for the Elf News crawl, shown with the built-in ones. */
   news: string[];
   /** How fast the Elf News crawl slides across the screen. */
@@ -71,7 +73,8 @@ const isWeatherTheme = (v: unknown): v is WeatherTheme => typeof v === 'string' 
 
 export const SANTA_TV_DEFAULTS: Omit<SantaTvSettings, 'token'> = {
   on: false, every: 45, clipSec: 12, radioUrl: '', practice: true, clips: [],
-  weather: true, weatherTheme: 'christmas', weatherEvery: 3, weatherSec: 20, news: [], crawlSpeed: 'normal',
+  weather: true, weatherTheme: 'christmas', weatherEvery: 3, weatherSec: 20,
+  northPoleCams: true, news: [], crawlSpeed: 'normal',
 };
 
 export const MAX_CLIPS = 60;
@@ -127,9 +130,29 @@ export function cleanSantaTv(raw: unknown, token: string): SantaTvSettings {
     weatherTheme: isWeatherTheme(b.weatherTheme) ? b.weatherTheme : d.weatherTheme,
     weatherEvery: int(b.weatherEvery, 1, 10, d.weatherEvery),
     weatherSec: int(b.weatherSec, 10, 60, d.weatherSec),
+    northPoleCams: typeof b.northPoleCams === 'boolean' ? b.northPoleCams : d.northPoleCams,
     news: (Array.isArray(b.news) ? b.news : []).map((l) => text(l, NEWS_LEN).replace(/\s+/g, ' ')).filter(Boolean).slice(0, MAX_NEWS),
     crawlSpeed: isCrawlSpeed(b.crawlSpeed) ? b.crawlSpeed : d.crawlSpeed,
   };
+}
+
+/** Holiday mode's 4 realistic North Pole cam clips for the current time of day, played before Christmas Eve. */
+export function northPoleCamClips(hs: Pick<HolidaySettings, 'cams' | 'camUrl' | 'camLabels'>, timeZone: string, now: Date): SantaClip[] {
+  const urls = camClips(hs, camPeriod(localMinutes(timeZone, now)));
+  return urls.map((url, i) => {
+    const raw = (hs.camLabels[i] ?? '').replace(/^CAM\s*\d+\s*[–—-]\s*/i, '').trim();
+    return { id: `np-cam-${i + 1}`, url, title: raw || `North Pole Cam ${i + 1}`, city: '', start: null, when: 'before' };
+  });
+}
+
+function localMinutes(timeZone: string, now: Date): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    return Number(map.hour) * 60 + Number(map.minute);
+  } catch {
+    return now.getUTCHours() * 60 + now.getUTCMinutes();
+  }
 }
 
 /** A small stable hash for ids and cache names. */

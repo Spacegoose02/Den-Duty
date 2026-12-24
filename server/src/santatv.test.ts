@@ -109,3 +109,24 @@ test('santa tv: parents can upload a video as a clip, and removing the clip dele
   await call(mom, 'PUT', `${base}/santa-tv`, { clips: res.body.settings.clips.filter((c: { id: string }) => c.id !== clip.id) });
   assert.ok(!fs.existsSync(file), 'deleted');
 });
+
+test('Santa TV: upgraded radar, 9-reindeer sleigh, aurora, and wipe transition render cleanly', async () => {
+  const { HOLIDAY_DEFAULTS, sleighRoute } = await import('../../shared/holiday.ts');
+  const { Picture, camWipe } = await import('./santatv/picture.ts');
+
+  const route = sleighRoute({ ...HOLIDAY_DEFAULTS, place: { name: 'Salem, Virginia', lat: 37.29, lon: -80.05 } }, 'America/New_York', '2026-12-23');
+  const pic = new Picture();
+
+  // Countdown (parked with aurora + North Pole launchpad)
+  const countdown = await pic.tracker({ route, now: new Date('2026-12-23T20:30:07Z'), timeZone: 'America/New_York', lang: 'en', practice: false }, 4.2);
+  assert.equal(countdown.length, 1280 * 720 * 4);
+
+  // Live flight (9 reindeer + stardust + radar sweep + terminator)
+  const live = await pic.tracker({ route, now: new Date('2026-12-25T06:00:00Z'), timeZone: 'America/New_York', lang: 'en', practice: false }, 12.7);
+  assert.equal(live.length, 1280 * 720 * 4);
+
+  // Wipe transition mutates CAM pixels safely
+  const before = Buffer.from(live);
+  camWipe(live, 0.5);
+  assert.notEqual(Buffer.compare(before, live), 0);
+});
