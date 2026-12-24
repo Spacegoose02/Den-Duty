@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { askConfirm } from './Dialogs.tsx';
 import { api } from '../api.ts';
 import { useApp, useLoad } from '../state.tsx';
-import { CRAWL_SPEEDS, MAX_NEWS, NEWS_LEN, WEATHER_THEMES, type ClipWhen, type CrawlSpeed, type SantaClip, type SantaTvSettings, type WeatherTheme } from '../../../shared/santatv.ts';
+import { CRAWL_SPEEDS, MAX_NEWS, NEWS_LEN, UPLOAD_EXTS, WEATHER_THEMES, uploadName, type ClipWhen, type CrawlSpeed, type SantaClip, type SantaTvSettings, type WeatherTheme } from '../../../shared/santatv.ts';
 
 const GROUPS: { when: ClipWhen; title: string; about: string }[] = [
   { when: 'before', title: '🎄 Before Christmas Eve', about: 'Play during the countdown and the practice flights.' },
@@ -17,9 +17,28 @@ interface SantaTvData {
   links: { m3u: string; guide: string; stream: string };
   clips: Record<string, ClipStatus>;
   folder: string;
+  uploadMax: number;
   weatherLinked: boolean;
   channel: { running: boolean; mode?: string; clip?: string | null; radioError?: string | null; weatherError?: string | null; error?: string | null };
   tools: { ffmpeg: boolean; ytdlp: boolean };
+}
+
+/** Sends a video to the server as a new clip, reporting how much has gone up (0 to 1). */
+function uploadClip(url: string, file: File, onProgress: (f: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.setRequestHeader('content-type', 'application/octet-stream');
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) { resolve(); return; }
+      let msg = `Upload failed (${xhr.status})`;
+      try { msg = (JSON.parse(xhr.responseText) as { error?: string }).error ?? msg; } catch { /* not JSON */ }
+      reject(new Error(msg));
+    };
+    xhr.onerror = () => reject(new Error("The upload didn't get through. Check the connection and try again."));
+    xhr.send(file);
+  });
 }
 
 const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -38,6 +57,8 @@ export function SantaTvCard() {
   const [preview, setPreview] = useState<string | null>(null);
   const blank = { url: '', title: '', city: '' };
   const [adding, setAdding] = useState<Record<ClipWhen, typeof blank>>({ before: blank, night: blank, any: blank });
+  /** A video going up: which list it's for and how far along it is. */
+  const [uploading, setUploading] = useState<{ when: ClipWhen; name: string; done: number } | null>(null);
   useEffect(() => { if (data) setDraft(data.settings); }, [data]);
   // While a clip is being fetched, look again every few seconds.
   const busy = data && Object.values(data.clips).some((c) => c.state === 'queued' || c.state === 'downloading');
@@ -67,6 +88,25 @@ export function SantaTvCard() {
     const next = { ...s, clips: [...s.clips, clip] };
     setAdding({ ...adding, [when]: blank });
     void save(next);
+  };
+  const upload = async (when: ClipWhen, file: File) => {
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!(UPLOAD_EXTS as readonly string[]).includes(ext)) { toast(`Pick a video file (${UPLOAD_EXTS.join(', ')})`); return; }
+    if (file.size > data.uploadMax) { toast(`That video is too big: ${Math.round(data.uploadMax / 1024 / 1024)} MB at most`); return; }
+    const a = adding[when];
+    const title = a.title.trim() || file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 60);
+    // Unsaved changes go first, so reloading after the upload doesn't lose them.
+    if (JSON.stringify(s) !== JSON.stringify(data.settings)) {
+      try { await api(`${base}/santa-tv`, { method: 'PUT', body: s }); } catch (e) { toast((e as Error).message); return; }
+    }
+    const q = new URLSearchParams({ ext, title, city: a.city.trim(), when });
+    setUploading({ when, name: file.name, done: 0 });
+    try {
+      await uploadClip(`${base}/santa-tv/clips/upload?${q}`, file, (done) => setUploading({ when, name: file.name, done }));
+      setAdding({ ...adding, [when]: blank });
+      toast('Clip added 🎬');
+      await reload();
+    } catch (e) { toast((e as Error).message); } finally { setUploading(null); }
   };
   const remove = (id: string) => void save({ ...s, clips: s.clips.filter((c) => c.id !== id) });
   const retry = async (id: string) => { await api(`${base}/santa-tv/clips/${id}/retry`, { body: {} }); await reload(); };
@@ -231,7 +271,9 @@ export function SantaTvCard() {
                         </select>
                       </label>
                       <div className="stack small" style={{ gap: 4, flex: 2, minWidth: 180 }}>
-                        <a href={c.url} target="_blank" rel="noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.url}</a>
+                        {uploadName(c.url)
+                          ? <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>📁 Uploaded video</span>
+                          : <a href={c.url} target="_blank" rel="noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.url}</a>}
                         <span className="muted">{clipState(st)}</span>
                       </div>
                       {st?.state === 'failed' && <button type="button" className="ghost small" onClick={() => void retry(c.id)}>Try again</button>}
@@ -252,6 +294,17 @@ export function SantaTvCard() {
                       <input value={add.city} maxLength={60} placeholder="New York" onChange={(e) => setAdd({ city: e.target.value })} />
                     </label>
                     <button type="button" onClick={() => addClip(g.when)}>Add clip</button>
+                    <label className="btn ghost" style={{ cursor: uploading ? 'default' : 'pointer', opacity: uploading ? 0.5 : 1 }}>
+                      📁 Upload a video
+                      <input type="file" accept={UPLOAD_EXTS.map((e) => `.${e}`).join(',') + ',video/*'} hidden disabled={!!uploading}
+                        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void upload(g.when, f); }} />
+                    </label>
+                  </div>
+                )}
+                {uploading?.when === g.when && (
+                  <div className="stack small" style={{ gap: 4 }}>
+                    <span className="muted">Uploading {uploading.name}… {Math.round(uploading.done * 100)}%{uploading.done >= 1 ? ' (checking it)' : ''}</span>
+                    <progress value={uploading.done} max={1} style={{ width: '100%' }} />
                   </div>
                 )}
               </div>
@@ -260,7 +313,7 @@ export function SantaTvCard() {
           <p className="small muted" style={{ margin: 0 }}>
             A clip with a city plays when Santa lands in a place with that name ("New York" plays at New York City, New York); the rest take turns
             at the breaks, a different stretch each time. Videos are fetched once and kept on your server; a live stream is tuned in to at each
-            break.{!data.tools.ytdlp && ' This server has no yt-dlp, so only direct links to video files work (the Docker image has it).'} You can
+            break. Or upload a video from this device (up to {Math.round(data.uploadMax / 1024 / 1024)} MB): the name and city above go with it.{!data.tools.ytdlp && ' This server has no yt-dlp, so only direct links to video files work (the Docker image has it).'} You can
             also drop video files in <code>{data.folder}</code> and they join the breaks, before and on Christmas Eve.
           </p>
         </>

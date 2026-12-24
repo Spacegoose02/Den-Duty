@@ -82,6 +82,9 @@ VLC or any app that takes an M3U playlist. Set it up in **Settings → 🎄 Holi
   moved to the other list, or set to play both times.
 - **City clips**: give a clip a city ("New York") and it plays when Santa lands in a place with that name, marked
   "Now in New York". It plays once per place each night (and on each practice drop-in there).
+- **Upload your own videos**: each list has an **Upload a video** button, for a video on your phone or computer
+  (.mp4, .m4v, .mkv, .webm, .mov, .avi or .ts, up to 500 MB). It's kept on your server and plays like any other clip,
+  with the name and city you typed. Remove the clip and the video is deleted.
 - **Drop-in clips**: video files put in `santa-tv/clips` in Den Duty's data folder (`/data/santa-tv/clips` in Docker)
   join the breaks too, named after the file.
 - **Weather breaks from Weather Scout**: when your [Weather Scout](https://github.com/Spacegoose02/weather-scout) server

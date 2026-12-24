@@ -83,6 +83,18 @@ const int = (v: unknown, lo: number, hi: number, d: number): number => {
 };
 const isWebUrl = (s: string): boolean => /^https?:\/\/[^\s]+$/i.test(s);
 
+/** Video files a parent can upload as clips. */
+export const UPLOAD_EXTS = ['mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'ts'] as const;
+/** The largest video a parent can upload, in bytes. */
+export const UPLOAD_MAX = 500 * 1024 * 1024;
+/** An uploaded clip's "link": upload:<file name in the uploads folder>. */
+export const uploadUrl = (name: string): string => `upload:${name}`;
+/** The file name of an uploaded clip, or null when the link is a web link. */
+export function uploadName(url: string): string | null {
+  const m = /^upload:(u[a-z0-9]{6,40}\.([a-z0-9]{2,4}))$/i.exec(url);
+  return m && (UPLOAD_EXTS as readonly string[]).includes(m[2].toLowerCase()) ? m[1] : null;
+}
+
 /** Settings from storage or a parent's form. Anything odd falls back to the default; links must be http(s). */
 export function cleanSantaTv(raw: unknown, token: string): SantaTvSettings {
   const b = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
@@ -93,7 +105,7 @@ export function cleanSantaTv(raw: unknown, token: string): SantaTvSettings {
     if (!c || typeof c !== 'object') continue;
     const r = c as Record<string, unknown>;
     const url = text(r.url, 500);
-    if (!isWebUrl(url)) continue;
+    if (!isWebUrl(url) && !uploadName(url)) continue;
     let id = text(r.id, 40).replace(/[^\w-]/g, '');
     if (!id || seen.has(id)) id = `c${clips.length}-${Math.abs(hash(url)).toString(36)}`;
     seen.add(id);
